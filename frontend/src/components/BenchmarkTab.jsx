@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -10,7 +11,8 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../api';
-import { ErrorState, LoadingState } from './ui';
+import { getChartTheme } from '../theme';
+import { ErrorState, KpiTile, LoadingState, PageHeader, SectionTitle } from './ui';
 
 export default function BenchmarkTab({ isDark }) {
   const [data, setData] = useState(null);
@@ -19,8 +21,7 @@ export default function BenchmarkTab({ isDark }) {
   const [error, setError] = useState(null);
   const [showAll, setShowAll] = useState(false);
 
-  const grid = isDark ? '#22262C' : '#ECECE7';
-  const tick = isDark ? '#7E8590' : '#6B7078';
+  const theme = getChartTheme(isDark);
 
   const fetchBench = (force = false) => {
     if (force) setRerunning(true);
@@ -62,143 +63,129 @@ export default function BenchmarkTab({ isDark }) {
   ];
 
   return (
-    <div className="space-y-5 animate-view-enter">
-      {/* Header strip */}
-      <div className="pane px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="section-label">Evaluation suite · {n_scenarios} randomized scenarios</div>
-          <p className="text-xs text-[#5C626B] dark:text-[#98A0AB] mt-1 font-mono">
-            Cached JSON · runtime {runtime_seconds}s · base seed {data.base_seed}
-          </p>
-        </div>
-        <button
-          onClick={() => fetchBench(true)}
-          disabled={rerunning}
-          className="border border-[#14171A] dark:border-[#EAECEF] px-3.5 py-1.5 font-mono text-xs font-medium uppercase tracking-[0.05em] rounded-[2px] hover:bg-[#14171A] hover:text-white dark:hover:bg-[#EAECEF] dark:hover:text-[#0D0F11] disabled:opacity-50 transition"
-        >
-          {rerunning ? 'Running...' : 'Re-run benchmark'}
-        </button>
-      </div>
+    <div className="space-y-6 animate-view-enter">
+      <PageHeader
+        eyebrow={`05 · Evaluation Suite · ${n_scenarios} Scenarios`}
+        title="Confounder-Recovery Benchmark"
+        description={`Cached benchmark across ${n_scenarios} randomized scenarios (runtime ${runtime_seconds}s · base seed ${data.base_seed}).`}
+        actions={
+          <button
+            onClick={() => fetchBench(true)}
+            disabled={rerunning}
+            className="rt-btn-secondary"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${rerunning ? 'animate-spin' : ''}`} />
+            {rerunning ? 'Running benchmark...' : 'Re-run benchmark'}
+          </button>
+        }
+      />
 
-      {/* KPI Strip */}
-      <div className="pane grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#DFDFD9] dark:divide-[#25292F]">
-        <div className="p-4">
-          <div className="section-label">Naive top-1</div>
-          <div className="font-mono text-2xl font-semibold tabular mt-1.5 text-[#9E5E0E] dark:text-[#E0A95B]">
-            {(metrics.naive.top1_accuracy * 100).toFixed(1)}%
-          </div>
-          <div className="font-mono text-[11px] text-[#6B7078] mt-1">
-            {metrics.naive.top1_count}/{n_scenarios} scenarios
-          </div>
-        </div>
-        <div className="p-4">
-          <div className="section-label">Corrected top-1</div>
-          <div className="font-mono text-2xl font-semibold tabular mt-1.5 text-[#0E6B6B] dark:text-[#66B8B8]">
-            {(metrics.corrected.top1_accuracy * 100).toFixed(1)}%
-          </div>
-          <div className="font-mono text-[11px] text-[#1D6B44] dark:text-[#6CC094] mt-1">
-            {metrics.corrected.top1_count}/{n_scenarios} (+{top1Delta} pp)
-          </div>
-        </div>
-        <div className="p-4">
-          <div className="section-label">Naive top-3</div>
-          <div className="font-mono text-2xl font-semibold tabular mt-1.5">
-            {(metrics.naive.top3_accuracy * 100).toFixed(1)}%
-          </div>
-          <div className="font-mono text-[11px] text-[#6B7078] mt-1">
-            {metrics.naive.top3_count}/{n_scenarios} scenarios
-          </div>
-        </div>
-        <div className="p-4">
-          <div className="section-label">Corrected top-3</div>
-          <div className="font-mono text-2xl font-semibold tabular mt-1.5 text-[#0E6B6B] dark:text-[#66B8B8]">
-            {(metrics.corrected.top3_accuracy * 100).toFixed(1)}%
-          </div>
-          <div className="font-mono text-[11px] text-[#1D6B44] dark:text-[#6CC094] mt-1">
-            {metrics.corrected.top3_count}/{n_scenarios} (+{top3Delta} pp)
-          </div>
-        </div>
+      {/* Unified KPI Strip */}
+      <div className="pane-flush grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-line-light dark:divide-line-dark">
+        <KpiTile
+          label="Naive top-1"
+          value={`${(metrics.naive.top1_accuracy * 100).toFixed(1)}%`}
+          tone="amber"
+          sub={`${metrics.naive.top1_count}/${n_scenarios} scenarios`}
+        />
+        <KpiTile
+          label="Corrected top-1"
+          value={`${(metrics.corrected.top1_accuracy * 100).toFixed(1)}%`}
+          tone="accent"
+          sub={`${metrics.corrected.top1_count}/${n_scenarios} (${Number(top1Delta) >= 0 ? '+' : ''}${top1Delta} pp)`}
+        />
+        <KpiTile
+          label="Naive top-3"
+          value={`${(metrics.naive.top3_accuracy * 100).toFixed(1)}%`}
+          sub={`${metrics.naive.top3_count}/${n_scenarios} scenarios`}
+        />
+        <KpiTile
+          label="Corrected top-3"
+          value={`${(metrics.corrected.top3_accuracy * 100).toFixed(1)}%`}
+          tone="pass"
+          sub={`${metrics.corrected.top3_count}/${n_scenarios} (${Number(top3Delta) >= 0 ? '+' : ''}${top3Delta} pp)`}
+        />
       </div>
 
       {/* Chart + Failure Cases */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="pane p-5 lg:col-span-5">
-          <div className="pb-3 border-b border-[#ECECE7] dark:border-[#20242A]">
-            <div className="section-label">Accuracy comparison</div>
-            <h3 className="text-[15px] font-semibold mt-0.5">Naive vs. corrected (%)</h3>
+        <div className="pane p-5 sm:p-6 lg:col-span-5 flex flex-col">
+          <div className="pb-3.5 border-b border-line-light dark:border-line-dark">
+            <SectionTitle eyebrow="Accuracy comparison" title="Naive vs. corrected (%)" />
           </div>
-          <div className="h-64 mt-4">
+          <div className="h-[272px] mt-4">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                <CartesianGrid stroke={grid} strokeDasharray="2 3" vertical={false} />
+              <BarChart data={chartData} margin={{ top: 8, right: 12, left: -14, bottom: 0 }}>
+                <CartesianGrid stroke={theme.grid} strokeDasharray="2 3" vertical={false} />
                 <XAxis
                   dataKey="metric"
-                  tick={{ fill: tick, fontSize: 11, fontFamily: 'IBM Plex Mono' }}
-                  axisLine={{ stroke: grid }}
+                  tick={{ fill: theme.tick, fontSize: 11, fontFamily: 'Helvetica Neue' }}
+                  axisLine={{ stroke: theme.axis }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={[0, 100]}
                   tickFormatter={(v) => `${v}%`}
-                  tick={{ fill: tick, fontSize: 10, fontFamily: 'IBM Plex Mono' }}
+                  tick={{ fill: theme.tick, fontSize: 10.5, fontFamily: 'IBM Plex Mono' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   formatter={(v) => [`${v}%`]}
-                  contentStyle={{
-                    backgroundColor: isDark ? '#131619' : '#FFFFFF',
-                    border: `1px solid ${isDark ? '#2C3138' : '#D4D4CE'}`,
-                    borderRadius: '3px',
-                    boxShadow: 'none',
-                    fontFamily: 'IBM Plex Mono',
-                    fontSize: '11px',
-                  }}
+                  contentStyle={theme.tooltipStyle}
+                  labelStyle={theme.tooltipLabelStyle}
                 />
-                <Legend wrapperStyle={{ fontSize: '11px', fontFamily: 'IBM Plex Mono' }} />
-                <Bar dataKey="Naive" fill="#B5833F" maxBarSize={44} />
-                <Bar dataKey="Corrected" fill="#0E6B6B" maxBarSize={44} />
+                <Legend wrapperStyle={theme.legendStyle} />
+                <Bar dataKey="Naive" fill="#B45309" radius={[2, 2, 0, 0]} maxBarSize={44} />
+                <Bar dataKey="Corrected" fill={theme.accent} radius={[2, 2, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="pane lg:col-span-7 overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 border-b border-[#ECECE7] dark:border-[#20242A]">
-            <div className="section-label">
-              Failure ledger · {data.corrected_failure_count} corrected, {data.naive_failure_count} naive
-            </div>
-            <h3 className="text-[15px] font-semibold mt-0.5">Misses under confounding & L2 shrinkage</h3>
+        <div className="pane-flush lg:col-span-7 flex flex-col">
+          <div className="px-5 sm:px-6 py-4 border-b border-line-light dark:border-line-dark">
+            <SectionTitle
+              eyebrow={`Failure ledger · ${data.corrected_failure_count} corrected, ${data.naive_failure_count} naive`}
+              title="Misses under confounding & L2 shrinkage"
+            />
           </div>
-          <div className="overflow-x-auto max-h-[296px]">
-            <table className="w-full font-mono text-[11px] tabular">
-              <thead className="sticky top-0 bg-[#FAF9F7] dark:bg-[#171A1E] border-b border-[#ECECE7] dark:border-[#20242A] text-[10px] uppercase tracking-[0.06em] text-[#6B7078]">
+          <div className="overflow-x-auto max-h-[304px]">
+            <table className="w-full text-[12px] tabular">
+              <thead className="sticky top-0 rt-table-head z-10">
                 <tr>
-                  <th className="px-4 py-2 text-left font-medium">Scenario</th>
-                  <th className="px-2 py-2 text-left font-medium">Method</th>
-                  <th className="px-2 py-2 text-left font-medium">True → Pred</th>
-                  <th className="px-2 py-2 text-right font-medium">Rank</th>
-                  <th className="px-4 py-2 text-left font-medium">Note</th>
+                  <th className="px-4 py-2.5 text-left">Scenario</th>
+                  <th className="px-2 py-2.5 text-left">Method</th>
+                  <th className="px-2 py-2.5 text-left">True → Pred</th>
+                  <th className="px-2 py-2.5 text-right">Rank</th>
+                  <th className="px-4 py-2.5 text-left">Note</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0EC] dark:divide-[#1E2228]">
+              <tbody>
                 {failure_cases.map((fc, idx) => (
-                  <tr key={`${fc.method}-${fc.scenario_id}-${idx}`}>
-                    <td className="px-4 py-2 font-medium">{fc.scenario_id}</td>
-                    <td
-                      className={`px-2 py-2 uppercase text-[10px] font-semibold ${
-                        fc.method === 'corrected'
-                          ? 'text-[#C2362B] dark:text-[#EF8C84]'
-                          : 'text-[#9E5E0E] dark:text-[#E0A95B]'
-                      }`}
-                    >
-                      {fc.method}
+                  <tr key={`${fc.method}-${fc.scenario_id}-${idx}`} className="rt-table-row">
+                    <td className="px-4 py-2.5 font-mono text-[11.5px] font-semibold">
+                      {fc.scenario_id}
                     </td>
-                    <td className="px-2 py-2 whitespace-nowrap">
-                      {fc.true_cause} → <span className="text-[#6B7078]">{fc.predicted}</span>
+                    <td className="px-2 py-2.5">
+                      <span
+                        className={`inline-flex px-1.5 py-[1px] rounded-[2px] text-[10px] font-semibold uppercase tracking-[0.04em] ${
+                          fc.method === 'corrected'
+                            ? 'bg-signal-soft dark:bg-signal-dark-soft text-signal dark:text-signal-dark'
+                            : 'bg-ochre-soft dark:bg-ochre-dark-soft text-ochre dark:text-ochre-dark'
+                        }`}
+                      >
+                        {fc.method}
+                      </span>
                     </td>
-                    <td className="px-2 py-2 text-right text-[#6B7078]">#{fc.true_rank ?? '—'}</td>
-                    <td className="px-4 py-2 font-sans text-[#5C626B] dark:text-[#98A0AB]">
+                    <td className="px-2 py-2.5 font-mono text-[11.5px] whitespace-nowrap">
+                      {fc.true_cause}{' '}
+                      <span className="text-ink-muted">→ {fc.predicted}</span>
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[11.5px] text-ink-muted">
+                      #{fc.true_rank ?? '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-ink-secondary dark:text-ink-dark-secondary">
                       {fc.reason}
                     </td>
                   </tr>
@@ -209,45 +196,67 @@ export default function BenchmarkTab({ isDark }) {
         </div>
       </div>
 
-      {/* Expandable 30-scenario audit table */}
-      <div className="pane overflow-hidden">
-        <div className="px-5 py-3 border-b border-[#ECECE7] dark:border-[#20242A] flex items-center justify-between">
-          <div className="section-label">Full scenario audit matrix ({scenarios.length})</div>
-          <button
-            onClick={() => setShowAll((v) => !v)}
-            className="font-mono text-[11px] font-medium text-[#0E6B6B] dark:text-[#66B8B8] hover:underline"
-          >
-            {showAll ? 'Collapse' : 'Expand all 30'}
-          </button>
-        </div>
+      {/* Expandable 30-Scenario Audit Matrix */}
+      <div className="pane-flush">
+        <button
+          onClick={() => setShowAll((v) => !v)}
+          className="w-full px-5 sm:px-6 py-3.5 border-b border-line-light dark:border-line-dark flex items-center justify-between hover:bg-surface-subtle dark:hover:bg-surface-dark-subtle transition-colors"
+        >
+          <span className="section-label">
+            Full scenario audit matrix ({scenarios.length})
+          </span>
+          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent dark:text-accent-dark">
+            {showAll ? 'Collapse' : `Expand all ${scenarios.length}`}
+            {showAll ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+          </span>
+        </button>
+
         {showAll && (
-          <div className="overflow-x-auto">
-            <table className="w-full font-mono text-[11px] tabular">
-              <thead className="bg-[#FAF9F7] dark:bg-[#171A1E] border-b border-[#ECECE7] dark:border-[#20242A] text-[10px] uppercase tracking-[0.06em] text-[#6B7078]">
+          <div className="overflow-x-auto animate-fade-in">
+            <table className="w-full font-mono text-[11.5px] tabular">
+              <thead className="rt-table-head">
                 <tr>
-                  <th className="px-4 py-2 text-left font-medium">Scenario</th>
-                  <th className="px-3 py-2 text-left font-medium">True cause</th>
-                  <th className="px-3 py-2 text-left font-medium">Confounder</th>
-                  <th className="px-3 py-2 text-center font-medium">Naive #1</th>
-                  <th className="px-3 py-2 text-center font-medium">Corr. #1</th>
-                  <th className="px-4 py-2 text-left font-medium">Corrected prediction</th>
+                  <th className="px-5 sm:px-6 py-2.5 text-left">Scenario</th>
+                  <th className="px-3 py-2.5 text-left">True cause</th>
+                  <th className="px-3 py-2.5 text-left">Confounder</th>
+                  <th className="px-3 py-2.5 text-center">Naive #1</th>
+                  <th className="px-3 py-2.5 text-center">Corr. #1</th>
+                  <th className="px-5 sm:px-6 py-2.5 text-left">Corrected prediction</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0EC] dark:divide-[#1E2228]">
+              <tbody>
                 {scenarios.map((s) => (
-                  <tr key={s.scenario_id}>
-                    <td className="px-4 py-1.5">{s.scenario_id}</td>
-                    <td className="px-3 py-1.5 font-medium">{s.true_cause}</td>
-                    <td className="px-3 py-1.5 text-[#6B7078]">
+                  <tr key={s.scenario_id} className="rt-table-row">
+                    <td className="px-5 sm:px-6 py-2 font-medium">{s.scenario_id}</td>
+                    <td className="px-3 py-2 font-semibold">{s.true_cause}</td>
+                    <td className="px-3 py-2 text-ink-secondary dark:text-ink-dark-secondary">
                       {s.confounder} ({Math.round(s.confounder_strength * 100)}%)
                     </td>
-                    <td className={`px-3 py-1.5 text-center font-semibold ${s.naive_top1 ? 'text-[#1D6B44]' : 'text-[#9E5E0E]'}`}>
+                    <td
+                      className={`px-3 py-2 text-center font-semibold ${
+                        s.naive_top1
+                          ? 'text-pass dark:text-pass-dark'
+                          : 'text-ochre dark:text-ochre-dark'
+                      }`}
+                    >
                       {s.naive_top1 ? '✓' : '×'}
                     </td>
-                    <td className={`px-3 py-1.5 text-center font-semibold ${s.corrected_top1 ? 'text-[#1D6B44]' : 'text-[#C2362B]'}`}>
+                    <td
+                      className={`px-3 py-2 text-center font-semibold ${
+                        s.corrected_top1
+                          ? 'text-pass dark:text-pass-dark'
+                          : 'text-signal dark:text-signal-dark'
+                      }`}
+                    >
                       {s.corrected_top1 ? '✓' : '×'}
                     </td>
-                    <td className="px-4 py-1.5 text-[#6B7078]">{s.corrected_top1_pred}</td>
+                    <td className="px-5 sm:px-6 py-2 text-ink-secondary dark:text-ink-dark-secondary">
+                      {s.corrected_top1_pred}
+                    </td>
                   </tr>
                 ))}
               </tbody>
