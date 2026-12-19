@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  LabelList,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -12,22 +10,17 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../api';
-import { getChartTheme } from '../theme';
-import {
-  CollapsibleMath,
-  ErrorState,
-  LoadingState,
-  PageHeader,
-  SectionTitle,
-} from './ui';
+import { Badge, ErrorState, LoadingState } from './ui';
 
 export default function BenchmarkTab({ isDark }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [rerunning, setRerunning] = useState(false);
   const [error, setError] = useState(null);
+  const [showAll, setShowAll] = useState(false);
 
-  const theme = getChartTheme(isDark);
+  const grid = isDark ? '#242833' : '#F1F1F1';
+  const tick = isDark ? '#8B92A0' : '#737373';
 
   const fetchBench = (force = false) => {
     if (force) setRerunning(true);
@@ -47,7 +40,7 @@ export default function BenchmarkTab({ isDark }) {
     fetchBench(false);
   }, []);
 
-  if (loading) return <LoadingState message="Loading 30-scenario benchmark results..." />;
+  if (loading) return <LoadingState message="Loading benchmark results..." />;
   if (error) return <ErrorState message={error} onRetry={() => fetchBench(false)} />;
   if (!data) return null;
 
@@ -69,189 +62,121 @@ export default function BenchmarkTab({ isDark }) {
   ];
 
   return (
-    <div className="space-y-6 animate-view-enter">
-      <PageHeader
-        title="Benchmark"
-        description={`Tested across ${n_scenarios} randomized simulated scenarios to measure how reliably confounder correction recovers the planted root cause. Plausible causes, never proof.`}
-        actions={
-          <button
-            type="button"
-            onClick={() => fetchBench(true)}
-            disabled={rerunning}
-            className="rt-btn-secondary"
-          >
-            <RefreshCw className={`h-4 w-4 ${rerunning ? 'animate-spin' : ''}`} />
-            {rerunning ? 'Running benchmark...' : 'Re-run benchmark'}
-          </button>
-        }
-      />
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Benchmark</h1>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+            Naive vs. adjusted root-cause recovery across {n_scenarios} randomized confounded scenarios ({runtime_seconds}s).
+          </p>
+        </div>
+        <button
+          onClick={() => fetchBench(true)}
+          disabled={rerunning}
+          className="shrink-0 rounded-lg border border-[#E2E2E2] dark:border-[#2C313E] bg-white dark:bg-[#161920] px-3.5 py-2 text-sm font-medium hover:bg-neutral-50 dark:hover:bg-[#1D212A] disabled:opacity-50 transition"
+        >
+          {rerunning ? 'Re-running...' : 'Re-run benchmark'}
+        </button>
+      </div>
 
-      {/* Hero Improvement Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="pane p-6 sm:p-7 lg:col-span-5 border-l-[4px] border-l-accent dark:border-l-accent-dark flex flex-col justify-between">
-          <div className="text-[14px] font-semibold text-accent dark:text-accent-dark">
-            Top-1 accuracy gain
+      {/* Headline numbers */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 py-5 border-y border-[#EAEAEA] dark:border-[#242833]">
+        <div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400">Naive top-1</div>
+          <div className="text-3xl font-semibold tabular mt-1">
+            {(metrics.naive.top1_accuracy * 100).toFixed(1)}%
           </div>
-          <div className="text-[42px] sm:text-[48px] font-bold tracking-[-0.035em] leading-none text-ink-primary dark:text-ink-dark-primary mt-2 tabular">
-            {Number(top1Delta) >= 0 ? '+' : ''}
-            {top1Delta} pp
-          </div>
-          <div className="text-[15px] text-ink-secondary dark:text-ink-dark-secondary mt-3 tabular">
-            From{' '}
-            <strong className="text-ochre dark:text-ochre-dark">
-              {(metrics.naive.top1_accuracy * 100).toFixed(1)}%
-            </strong>{' '}
-            (naive) to{' '}
-            <strong className="text-accent dark:text-accent-dark">
-              {(metrics.corrected.top1_accuracy * 100).toFixed(1)}%
-            </strong>{' '}
-            (confounder-corrected)
+          <div className="text-xs text-neutral-500 mt-1 tabular">
+            {metrics.naive.top1_count}/{n_scenarios} correct
           </div>
         </div>
-
-        <div className="pane lg:col-span-7 grid grid-cols-2 divide-x divide-line-light dark:divide-line-dark">
-          <div className="p-6 flex flex-col justify-center">
-            <div className="text-[13.5px] font-medium text-ink-muted">Top-1 recovery</div>
-            <div className="text-[32px] font-bold tracking-[-0.025em] mt-1 tabular text-accent dark:text-accent-dark">
-              {metrics.corrected.top1_count}/{n_scenarios}
-            </div>
-            <div className="text-[14px] text-ink-secondary dark:text-ink-dark-secondary mt-1.5 tabular">
-              vs. {metrics.naive.top1_count}/{n_scenarios} naive
-            </div>
+        <div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400">Corrected top-1</div>
+          <div className="text-3xl font-semibold tabular mt-1">
+            {(metrics.corrected.top1_accuracy * 100).toFixed(1)}%
           </div>
-          <div className="p-6 flex flex-col justify-center">
-            <div className="text-[13.5px] font-medium text-ink-muted">Top-3 recovery</div>
-            <div className="text-[32px] font-bold tracking-[-0.025em] mt-1 tabular text-pass dark:text-pass-dark">
-              {(metrics.corrected.top3_accuracy * 100).toFixed(1)}%
-            </div>
-            <div className="text-[14px] text-ink-secondary dark:text-ink-dark-secondary mt-1.5 tabular">
-              {metrics.corrected.top3_count}/{n_scenarios} ({Number(top3Delta) >= 0 ? '+' : ''}
-              {top3Delta} pp vs. naive)
-            </div>
+          <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium mt-1 tabular">
+            +{top1Delta} pts vs naive
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400">Naive top-3</div>
+          <div className="text-3xl font-semibold tabular mt-1">
+            {(metrics.naive.top3_accuracy * 100).toFixed(1)}%
+          </div>
+          <div className="text-xs text-neutral-500 mt-1 tabular">
+            {metrics.naive.top3_count}/{n_scenarios} correct
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-neutral-500 dark:text-neutral-400">Corrected top-3</div>
+          <div className="text-3xl font-semibold tabular mt-1">
+            {(metrics.corrected.top3_accuracy * 100).toFixed(1)}%
+          </div>
+          <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium mt-1 tabular">
+            +{top3Delta} pts vs naive
           </div>
         </div>
       </div>
 
-      {/* Comparison Chart with Direct Value Labels + Visible Failure Ledger */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="pane p-5 sm:p-6 lg:col-span-5 flex flex-col">
-          <div className="pb-3.5 border-b border-line-light dark:border-line-dark">
-            <SectionTitle title="Naive vs. confounder-corrected" />
-          </div>
-          <div className="h-[290px] mt-4">
+      {/* Chart + failures */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="surface p-6 lg:col-span-5">
+          <h2 className="text-[15px] font-semibold mb-4">Accuracy comparison</h2>
+          <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartData}
-                margin={{ top: 28, right: 16, left: -10, bottom: 4 }}
-                barGap={10}
-              >
-                <CartesianGrid stroke={theme.grid} strokeDasharray="2 3" vertical={false} />
-                <XAxis
-                  dataKey="metric"
-                  tick={{ fill: theme.tick, fontSize: 13.5, fontWeight: 500 }}
-                  axisLine={{ stroke: theme.axis }}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={[0, 112]}
-                  ticks={[0, 25, 50, 75, 100]}
-                  tickFormatter={(v) => `${v}%`}
-                  tick={{ fill: theme.tick, fontSize: 13 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
+              <BarChart data={chartData} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
+                <CartesianGrid stroke={grid} vertical={false} />
+                <XAxis dataKey="metric" tick={{ fill: tick, fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} tickFormatter={(v) => `${v}%`} tick={{ fill: tick, fontSize: 11 }} axisLine={false} tickLine={false} />
                 <Tooltip
                   formatter={(v) => [`${v}%`]}
-                  contentStyle={theme.tooltipStyle}
-                  labelStyle={theme.tooltipLabelStyle}
+                  contentStyle={{
+                    backgroundColor: isDark ? '#161920' : '#FFFFFF',
+                    borderColor: isDark ? '#2A2F3A' : '#E5E5E5',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
                 />
-                <Legend wrapperStyle={theme.legendStyle} />
-                <Bar
-                  dataKey="Naive"
-                  fill="#B45309"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={52}
-                >
-                  <LabelList
-                    dataKey="Naive"
-                    position="top"
-                    formatter={(v) => `${v}%`}
-                    style={{
-                      fill: isDark ? '#FBBF24' : '#B45309',
-                      fontSize: 13.5,
-                      fontWeight: 700,
-                    }}
-                  />
-                </Bar>
-                <Bar
-                  dataKey="Corrected"
-                  fill={theme.accent}
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={52}
-                >
-                  <LabelList
-                    dataKey="Corrected"
-                    position="top"
-                    formatter={(v) => `${v}%`}
-                    style={{
-                      fill: isDark ? '#4FB3C8' : '#0F5C6E',
-                      fontSize: 13.5,
-                      fontWeight: 700,
-                    }}
-                  />
-                </Bar>
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar dataKey="Naive" fill={isDark ? '#4B5563' : '#D4D4D4'} radius={[4, 4, 0, 0]} maxBarSize={48} />
+                <Bar dataKey="Corrected" fill={isDark ? '#F3F4F6' : '#171717'} radius={[4, 4, 0, 0]} maxBarSize={48} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-[13px] text-ink-muted mt-2 tabular">
-            Cached from {n_scenarios} simulated scenarios · runtime {runtime_seconds}s · base seed{' '}
-            {data.base_seed}.
-          </p>
         </div>
 
-        <div className="pane-flush lg:col-span-7 flex flex-col">
-          <div className="px-5 sm:px-6 py-4 border-b border-line-light dark:border-line-dark">
-            <SectionTitle
-              title="Where the models missed (failure ledger)"
-              description={`${data.corrected_failure_count} corrected misses and ${data.naive_failure_count} naive misses — shown transparently to document limitations.`}
-            />
+        <div className="surface lg:col-span-7 overflow-hidden flex flex-col">
+          <div className="px-6 py-4 border-b border-[#F0F0F0] dark:border-[#242833]">
+            <h2 className="text-[15px] font-semibold">Failure cases</h2>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              {data.corrected_failure_count} adjusted misses · {data.naive_failure_count} naive misses
+            </p>
           </div>
-          <div className="overflow-x-auto max-h-[340px]">
-            <table className="w-full text-[13.5px] tabular">
-              <thead className="sticky top-0 rt-table-head z-10">
+          <div className="overflow-x-auto max-h-[280px]">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-white dark:bg-[#161920] text-neutral-500 border-b border-[#F0F0F0] dark:border-[#242833]">
                 <tr>
-                  <th className="px-4 py-2.5 text-left">Scenario</th>
-                  <th className="px-2 py-2.5 text-left">Method</th>
-                  <th className="px-2 py-2.5 text-left">True → Predicted</th>
-                  <th className="px-2 py-2.5 text-right">Rank</th>
-                  <th className="px-4 py-2.5 text-left">Why it missed</th>
+                  <th className="px-6 py-2.5 text-left font-medium">Scenario</th>
+                  <th className="px-3 py-2.5 text-left font-medium">Method</th>
+                  <th className="px-3 py-2.5 text-left font-medium">True → Predicted</th>
+                  <th className="px-6 py-2.5 text-right font-medium">Rank</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#F4F4F4] dark:divide-[#20242E]">
                 {failure_cases.map((fc, idx) => (
-                  <tr key={`${fc.method}-${fc.scenario_id}-${idx}`} className="rt-table-row">
-                    <td className="px-4 py-2.5 font-mono text-[12.5px] font-semibold whitespace-nowrap">
-                      {fc.scenario_id}
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded-[3px] text-[11.5px] font-semibold capitalize ${
-                          fc.method === 'corrected'
-                            ? 'bg-signal-soft dark:bg-signal-dark-soft text-signal dark:text-signal-dark'
-                            : 'bg-ochre-soft dark:bg-ochre-dark-soft text-ochre dark:text-ochre-dark'
-                        }`}
-                      >
+                  <tr key={`${fc.method}-${fc.scenario_id}-${idx}`}>
+                    <td className="px-6 py-2.5 font-mono">{fc.scenario_id}</td>
+                    <td className="px-3 py-2.5">
+                      <Badge tone={fc.method === 'corrected' ? 'cause' : 'confounded'}>
                         {fc.method}
-                      </span>
+                      </Badge>
                     </td>
-                    <td className="px-2 py-2.5 font-mono text-[12px] whitespace-nowrap">
-                      {fc.true_cause} <span className="text-ink-muted">→ {fc.predicted}</span>
+                    <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                      {fc.true_cause} <span className="text-neutral-400">→ {fc.predicted}</span>
                     </td>
-                    <td className="px-2 py-2.5 text-right text-ink-muted">
+                    <td className="px-6 py-2.5 text-right font-mono text-neutral-500">
                       #{fc.true_rank ?? '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-ink-secondary dark:text-ink-dark-secondary leading-snug">
-                      {fc.reason}
                     </td>
                   </tr>
                 ))}
@@ -261,65 +186,52 @@ export default function BenchmarkTab({ isDark }) {
         </div>
       </div>
 
-      {/* Expandable 30-Scenario Audit Matrix */}
-      <CollapsibleMath
-        title={`Show all ${scenarios.length} benchmark scenarios`}
-        subtitle="Scenario-by-scenario audit of planted cause, confounder strength, and top-1 outcome"
-      >
-        <div className="pane-flush">
+      {/* Expandable scenario table */}
+      <div className="surface overflow-hidden">
+        <div className="px-6 py-4 flex items-center justify-between border-b border-[#F0F0F0] dark:border-[#242833]">
+          <h2 className="text-[15px] font-semibold">All {scenarios.length} scenarios</h2>
+          <button
+            onClick={() => setShowAll((v) => !v)}
+            className="text-xs font-medium text-neutral-600 dark:text-neutral-300 underline underline-offset-4 hover:opacity-70"
+          >
+            {showAll ? 'Hide table' : 'Show table'}
+          </button>
+        </div>
+        {showAll && (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px] tabular">
-              <thead className="rt-table-head">
+            <table className="w-full text-xs font-mono tabular">
+              <thead className="text-neutral-500 border-b border-[#F0F0F0] dark:border-[#242833] text-left">
                 <tr>
-                  <th className="px-5 py-2.5 text-left">Scenario</th>
-                  <th className="px-3 py-2.5 text-left">Planted cause</th>
-                  <th className="px-3 py-2.5 text-left">Confounder</th>
-                  <th className="px-3 py-2.5 text-center">Naive #1</th>
-                  <th className="px-3 py-2.5 text-center">Corrected #1</th>
-                  <th className="px-5 py-2.5 text-left">Corrected top prediction</th>
+                  <th className="px-6 py-2.5 font-sans font-medium">Scenario</th>
+                  <th className="px-3 py-2.5 font-sans font-medium">True cause</th>
+                  <th className="px-3 py-2.5 font-sans font-medium">Confounder</th>
+                  <th className="px-3 py-2.5 font-sans font-medium text-center">Naive #1</th>
+                  <th className="px-3 py-2.5 font-sans font-medium text-center">Adjusted #1</th>
+                  <th className="px-6 py-2.5 font-sans font-medium">Predicted</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#F4F4F4] dark:divide-[#20242E]">
                 {scenarios.map((s) => (
-                  <tr key={s.scenario_id} className="rt-table-row">
-                    <td className="px-5 py-2 font-mono text-[12.5px] font-medium">
-                      {s.scenario_id}
+                  <tr key={s.scenario_id}>
+                    <td className="px-6 py-2">{s.scenario_id}</td>
+                    <td className="px-3 py-2 font-medium">{s.true_cause}</td>
+                    <td className="px-3 py-2 text-neutral-500">
+                      {s.confounder} ({Math.round(s.confounder_strength * 100)}%)
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12.5px] font-semibold">
-                      {s.true_cause}
+                    <td className="px-3 py-2 text-center">
+                      {s.naive_top1 ? <span className="text-emerald-600">Yes</span> : <span className="text-neutral-400">No</span>}
                     </td>
-                    <td className="px-3 py-2 text-ink-secondary dark:text-ink-dark-secondary">
-                      <span className="font-mono text-[12px]">{s.confounder}</span> (
-                      {Math.round(s.confounder_strength * 100)}%)
+                    <td className="px-3 py-2 text-center">
+                      {s.corrected_top1 ? <span className="text-emerald-600">Yes</span> : <span className="text-red-600">No</span>}
                     </td>
-                    <td
-                      className={`px-3 py-2 text-center font-bold ${
-                        s.naive_top1
-                          ? 'text-pass dark:text-pass-dark'
-                          : 'text-ochre dark:text-ochre-dark'
-                      }`}
-                    >
-                      {s.naive_top1 ? '✓' : '×'}
-                    </td>
-                    <td
-                      className={`px-3 py-2 text-center font-bold ${
-                        s.corrected_top1
-                          ? 'text-pass dark:text-pass-dark'
-                          : 'text-signal dark:text-signal-dark'
-                      }`}
-                    >
-                      {s.corrected_top1 ? '✓' : '×'}
-                    </td>
-                    <td className="px-5 py-2 font-mono text-[12px] text-ink-secondary dark:text-ink-dark-secondary">
-                      {s.corrected_top1_pred}
-                    </td>
+                    <td className="px-6 py-2 text-neutral-500">{s.corrected_top1_pred}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      </CollapsibleMath>
+        )}
+      </div>
     </div>
   );
 }

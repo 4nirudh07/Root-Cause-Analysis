@@ -3,158 +3,76 @@ import {
   Background,
   Controls,
   Handle,
-  MarkerType,
   Position,
   ReactFlow,
-  useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowRight, Search, Unlink } from 'lucide-react';
+import { ArrowRight, Unlink } from 'lucide-react';
 import { api, fmtPct } from '../api';
-import {
-  CollapsibleMath,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  PageHeader,
-} from './ui';
+import { EmptyState, ErrorState, LoadingState, SupportBadge } from './ui';
 
-const NODE_STYLE = {
-  plausible_cause: {
-    border: 'border-signal dark:border-signal-dark',
-    topBar: 'border-t-signal dark:border-t-signal-dark',
-    badgeText: 'HIGH RISK',
-    badgeCls: 'bg-signal text-white',
-    bg: 'bg-signal-soft/45 dark:bg-signal-dark-soft/40',
-  },
-  weak_cause: {
-    border: 'border-[#EBD09B] dark:border-[#6E4912]',
-    topBar: 'border-t-ochre dark:border-t-ochre-dark',
-    badgeText: 'SECONDARY',
-    badgeCls: 'bg-ochre text-white',
-    bg: 'bg-ochre-soft/40 dark:bg-ochre-dark-soft/30',
-  },
-  confounded: {
-    border: 'border-[#EBD09B] dark:border-[#6E4912]',
-    topBar: 'border-t-ochre dark:border-t-ochre-dark',
-    badgeText: 'CONFOUNDED',
-    badgeCls: 'bg-ochre text-white',
-    bg: 'bg-ochre-soft/40 dark:bg-ochre-dark-soft/30',
-  },
-  defect: {
-    border: 'border-signal/70 dark:border-signal-dark/70',
-    topBar: 'border-t-signal dark:border-t-signal-dark',
-    badgeText: 'DEFECT',
-    badgeCls: 'bg-signal-soft dark:bg-signal-dark-soft text-signal-hover dark:text-signal-dark border border-[#F3C6C6] dark:border-[#632629]',
-    bg: 'bg-surface-light dark:bg-surface-dark',
-  },
-  pass: {
-    border: 'border-[#B7DFC7] dark:border-[#1E5236]',
-    topBar: 'border-t-pass dark:border-t-pass-dark',
-    badgeText: 'PASS',
-    badgeCls: 'bg-pass-soft dark:bg-pass-dark-soft text-pass dark:text-pass-dark border border-[#B7DFC7] dark:border-[#1E5236]',
-    bg: 'bg-surface-light dark:bg-surface-dark',
-  },
-  normal: {
-    border: 'border-line-strong dark:border-line-dark-strong',
-    topBar: 'border-t-ink-muted',
-    badgeText: 'NOMINAL',
-    badgeCls: 'bg-surface-subtle dark:bg-surface-dark-subtle text-ink-secondary dark:text-ink-dark-secondary border border-line-light dark:border-line-dark-strong',
-    bg: 'bg-surface-light dark:bg-surface-dark',
-  },
+const DOT = {
+  plausible_cause: 'bg-red-600',
+  weak_cause: 'bg-orange-500',
+  confounded: 'bg-amber-500',
+  defect: 'bg-red-600',
+  pass: 'bg-emerald-600',
+  normal: 'bg-neutral-400',
 };
 
-function secondaryLine(node) {
-  if (node.stage === 'lot') {
-    return node.data?.supplier ? `Supplier ${node.data.supplier}` : node.subtitle;
-  }
-  if (node.stage === 'heat') {
-    return node.data?.furnace_id ? `Furnace ${node.data.furnace_id}` : node.subtitle;
-  }
-  if (node.stage === 'unit') {
-    const parts = [node.data?.line, node.data?.shift ? `${node.data.shift} shift` : null].filter(Boolean);
-    return parts.length ? parts.join(' · ') : node.subtitle;
-  }
-  return node.subtitle;
-}
+const RING = {
+  plausible_cause: 'border-red-300 dark:border-red-800',
+  weak_cause: 'border-orange-300 dark:border-orange-800',
+  confounded: 'border-amber-300 dark:border-amber-800',
+  defect: 'border-red-300 dark:border-red-800',
+  pass: 'border-emerald-300 dark:border-emerald-800',
+  normal: 'border-[#E5E5E5] dark:border-[#2B303C]',
+};
 
-/**
- * Projector-readable lineage node: ONLY 3 elements inside (ID, supplier/context, status badge).
- */
-function BlueprintNode({ data }) {
-  const s = NODE_STYLE[data.status] || NODE_STYLE.normal;
+function LineageCard({ data }) {
   return (
     <div
-      className={`w-[300px] min-h-[144px] ${s.bg} border-2 ${s.border} border-t-[5px] ${s.topBar} rounded-[10px] p-5 cursor-pointer transition-all shadow-panel dark:shadow-panel-dark flex flex-col justify-between gap-4 ${
-        data.selected
-          ? 'ring-4 ring-accent/35 dark:ring-accent-dark/35 shadow-float scale-[1.015]'
-          : 'hover:shadow-float'
-      }`}
+      className={`w-[248px] rounded-xl border bg-white dark:bg-[#161920] p-4 shadow-[0_2px_8px_rgba(0,0,0,0.04)] cursor-pointer transition ${
+        RING[data.status] || RING.normal
+      } ${data.selected ? 'ring-2 ring-neutral-900 dark:ring-white' : ''}`}
     >
       {data.stage !== 'lot' && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          className="!bg-accent dark:!bg-accent-dark !w-3.5 !h-3.5 !rounded-full !border-2 !border-surface-light dark:!border-surface-dark"
-        />
+        <Handle type="target" position={Position.Left} className="!bg-neutral-400 !w-2 !h-2 !border-0" />
       )}
-
-      <div>
-        <div className="font-mono text-[20px] font-bold tracking-[-0.015em] text-ink-primary dark:text-ink-dark-primary leading-tight truncate">
-          {data.label}
-        </div>
-        <div className="text-[15px] font-medium text-ink-secondary dark:text-ink-dark-secondary mt-1.5 truncate">
-          {secondaryLine(data)}
-        </div>
-      </div>
-
-      <div>
-        <span
-          className={`inline-flex items-center px-2.5 py-1 rounded-[4px] text-[12px] font-bold tracking-[0.05em] uppercase ${s.badgeCls}`}
-        >
-          {s.badgeText}
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="inline-flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+          <span className={`h-2 w-2 rounded-full ${DOT[data.status] || DOT.normal}`} />
+          {data.stage === 'lot' ? 'Material lot' : data.stage === 'heat' ? 'Furnace heat' : 'Assembly unit'}
         </span>
+        {data.status === 'plausible_cause' && (
+          <span className="text-[11px] font-medium text-red-600 dark:text-red-400">Cause</span>
+        )}
+        {data.status === 'confounded' && (
+          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">Confounded</span>
+        )}
       </div>
-
+      <div className="font-mono text-sm font-semibold truncate">{data.label}</div>
+      <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 truncate">
+        {data.subtitle}
+      </div>
+      {data.meta && (
+        <div className="mt-3 pt-2.5 border-t border-[#F2F2F2] dark:border-[#242833] flex items-center justify-between text-xs tabular">
+          <span className="text-neutral-400">{data.meta.k}</span>
+          <span className="font-mono font-medium">{data.meta.v}</span>
+        </div>
+      )}
       {data.stage !== 'unit' && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="!bg-accent dark:!bg-accent-dark !w-3.5 !h-3.5 !rounded-full !border-2 !border-surface-light dark:!border-surface-dark"
-        />
+        <Handle type="source" position={Position.Right} className="!bg-neutral-400 !w-2 !h-2 !border-0" />
       )}
     </div>
   );
 }
 
-const nodeTypes = { blueprint: BlueprintNode };
+const nodeTypes = { card: LineageCard };
 
-function AutoFitController({ fitKey }) {
-  const { fitView } = useReactFlow();
-  useEffect(() => {
-    if (!fitKey) return;
-    const t = setTimeout(() => {
-      fitView({ padding: 0.16, maxZoom: 1.05, duration: 220 });
-    }, 40);
-    return () => clearTimeout(t);
-  }, [fitKey, fitView]);
-  return null;
-}
-
-export default function LineageTab({ overview, scenario, isDark, onInspectFactor }) {
+export default function LineageTab({ overview, isDark, onInspectFactor }) {
   const sampleUnits = overview?.sample_defective_units || [];
-
-  // Prefer a unit tied to the planted/true cause lot if present in the sample list
-  const preferredUnitId = useMemo(() => {
-    const gtVal = scenario?.ground_truth?.true_cause?.value;
-    if (gtVal) {
-      const match = sampleUnits.find((u) => u.primary_lot === gtVal);
-      if (match) return match.unit_id;
-    }
-    return sampleUnits[0]?.unit_id || '';
-  }, [sampleUnits, scenario]);
-
-  const [selectedUnit, setSelectedUnit] = useState(preferredUnitId);
+  const [selectedUnit, setSelectedUnit] = useState(sampleUnits[0]?.unit_id || '');
   const [manualInput, setManualInput] = useState('');
   const [lineage, setLineage] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -162,10 +80,10 @@ export default function LineageTab({ overview, scenario, isDark, onInspectFactor
   const [activeNodeId, setActiveNodeId] = useState(null);
 
   useEffect(() => {
-    if (preferredUnitId && !sampleUnits.some((u) => u.unit_id === selectedUnit)) {
-      setSelectedUnit(preferredUnitId);
+    if (sampleUnits.length > 0 && !sampleUnits.some((u) => u.unit_id === selectedUnit)) {
+      setSelectedUnit(sampleUnits[0].unit_id);
     }
-  }, [preferredUnitId, sampleUnits, selectedUnit]);
+  }, [sampleUnits, selectedUnit]);
 
   useEffect(() => {
     if (!selectedUnit) return;
@@ -177,13 +95,8 @@ export default function LineageTab({ overview, scenario, isDark, onInspectFactor
       .then((res) => {
         if (!cancelled) {
           setLineage(res);
-          // Pre-select the planted/high-risk cause node automatically
-          const causeNode =
-            res.nodes.find((n) => n.status === 'plausible_cause' && n.stage === 'lot') ||
-            res.nodes.find((n) => n.status === 'plausible_cause') ||
-            res.nodes.find((n) => n.stage === 'lot') ||
-            res.nodes[0];
-          setActiveNodeId(causeNode?.id || null);
+          const firstLot = res.nodes.find((n) => n.stage === 'lot');
+          setActiveNodeId(firstLot?.id || res.nodes[0]?.id || null);
         }
       })
       .catch((err) => {
@@ -204,33 +117,46 @@ export default function LineageTab({ overview, scenario, isDark, onInspectFactor
     const units = lineage.nodes.filter((n) => n.stage === 'unit');
 
     const nodes = [];
-    const midY = 120;
-
     lots.forEach((n, idx) => {
-      const y = lots.length === 1 ? midY : idx * 204 + 18;
       nodes.push({
         id: n.id,
-        type: 'blueprint',
-        position: { x: 0, y },
-        data: { ...n, selected: activeNodeId === n.id },
+        type: 'card',
+        position: { x: 40, y: lots.length === 1 ? 110 : idx * 176 + 24 },
+        data: {
+          ...n,
+          selected: activeNodeId === n.id,
+          meta: n.data?.analysis?.odds_ratio
+            ? { k: 'Adjusted OR', v: `${n.data.analysis.odds_ratio.toFixed(2)}×` }
+            : null,
+        },
       });
     });
 
     heats.forEach((n) => {
       nodes.push({
         id: n.id,
-        type: 'blueprint',
-        position: { x: 470, y: midY },
-        data: { ...n, selected: activeNodeId === n.id },
+        type: 'card',
+        position: { x: 360, y: 110 },
+        data: {
+          ...n,
+          selected: activeNodeId === n.id,
+          meta: n.data?.analysis?.odds_ratio
+            ? { k: 'Adjusted OR', v: `${n.data.analysis.odds_ratio.toFixed(2)}×` }
+            : null,
+        },
       });
     });
 
     units.forEach((n) => {
       nodes.push({
         id: n.id,
-        type: 'blueprint',
-        position: { x: heats.length ? 940 : 320, y: midY },
-        data: { ...n, selected: activeNodeId === n.id },
+        type: 'card',
+        position: { x: heats.length ? 680 : 280, y: 110 },
+        data: {
+          ...n,
+          selected: activeNodeId === n.id,
+          meta: n.data?.defect_type ? { k: 'Defect', v: n.data.defect_type } : null,
+        },
       });
     });
 
@@ -242,48 +168,19 @@ export default function LineageTab({ overview, scenario, isDark, onInspectFactor
 
     const edges = lineage.edges.map((e) => {
       const isHot = hotIds.has(e.source) && (hotIds.has(e.target) || e.target.startsWith('heat:'));
-      const stroke = isHot
-        ? isDark
-          ? '#F87171'
-          : '#C82829'
-        : isDark
-        ? '#64748B'
-        : '#64748B';
-
-      const cleanLabel = e.label
-        ? e.label.charAt(0).toUpperCase() + e.label.slice(1)
-        : undefined;
-
       return {
         id: e.id,
         source: e.source,
         target: e.target,
         type: 'smoothstep',
-        label: cleanLabel,
         animated: isHot,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: stroke,
-          width: 18,
-          height: 18,
-        },
+        label: e.label,
         style: {
-          stroke,
-          strokeWidth: isHot ? 3 : 2,
+          stroke: isHot ? '#DC2626' : isDark ? '#4B5563' : '#A3A3A3',
+          strokeWidth: isHot ? 2 : 1.5,
         },
-        labelStyle: {
-          fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
-          fontSize: 13.5,
-          fontWeight: 600,
-          fill: isDark ? '#F1F5F9' : '#0F172A',
-        },
-        labelBgStyle: {
-          fill: isDark ? '#1E293B' : '#FFFFFF',
-          stroke: isDark ? '#475569' : '#CBD5E1',
-          strokeWidth: 1,
-        },
-        labelBgPadding: [10, 5],
-        labelBgBorderRadius: 6,
+        labelStyle: { fontSize: 11, fill: isDark ? '#9CA3AF' : '#737373' },
+        labelBgStyle: { fill: isDark ? '#0F1115' : '#FAFAFA' },
       };
     });
 
@@ -291,314 +188,160 @@ export default function LineageTab({ overview, scenario, isDark, onInspectFactor
   }, [lineage, activeNodeId, isDark]);
 
   const activeNode = lineage?.nodes?.find((n) => n.id === activeNodeId) || null;
-  const activeAnalysis = activeNode?.data?.analysis || null;
-  const fitKey = lineage ? `${lineage.unit_id}-${lineage.nodes.length}` : null;
 
-  const handleManualSubmit = (e) => {
+  const handleManual = (e) => {
     e.preventDefault();
     const cleaned = manualInput.trim().toUpperCase();
     if (cleaned) setSelectedUnit(cleaned);
   };
 
   return (
-    <div className="space-y-6 animate-view-enter">
-      <PageHeader
-        title="Lineage Explorer"
-        description="Trace any inspected unit from raw-material lot through furnace heat to final assembly QC."
-      />
-
-      {/* Controls Bar */}
-      <div className="pane px-5 py-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label
-              htmlFor="lineage-unit-select"
-              className="text-[13px] font-medium text-ink-secondary dark:text-ink-dark-secondary block mb-1.5"
-            >
-              Defective unit sample
-            </label>
-            <select
-              id="lineage-unit-select"
-              value={selectedUnit}
-              onChange={(e) => setSelectedUnit(e.target.value)}
-              className="rt-control min-w-[280px] sm:min-w-[350px]"
-            >
-              {sampleUnits.map((u) => (
-                <option key={u.unit_id} value={u.unit_id}>
-                  {u.unit_id} — {u.defect_type} —{' '}
-                  {u.heat_id ? `${u.primary_lot} → ${u.heat_id}` : 'Missing heat link'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <form onSubmit={handleManualSubmit} className="flex items-end gap-2">
-            <div>
-              <label
-                htmlFor="lineage-manual-id"
-                className="text-[13px] font-medium text-ink-secondary dark:text-ink-dark-secondary block mb-1.5"
-              >
-                Lookup unit ID
-              </label>
-              <div className="relative">
-                <Search className="h-4 w-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="lineage-manual-id"
-                  value={manualInput}
-                  onChange={(e) => setManualInput(e.target.value)}
-                  placeholder="U000006"
-                  className="rt-control pl-9 w-36 font-mono"
-                />
-              </div>
-            </div>
-            <button type="submit" className="rt-btn-dark py-[9px]">
-              Trace
-            </button>
-          </form>
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Unit lineage</h1>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+            Follow any defective unit upstream from assembly through furnace heat to raw material lot.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-[13px] font-medium text-ink-secondary dark:text-ink-dark-secondary">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-signal dark:bg-signal-dark" />
-            High risk
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-ochre dark:bg-ochre-dark" />
-            Confounded
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-ink-muted" />
-            Nominal
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedUnit}
+            onChange={(e) => setSelectedUnit(e.target.value)}
+            className="rounded-lg border border-[#E2E2E2] dark:border-[#2C313E] bg-white dark:bg-[#161920] px-3 py-2 text-xs font-mono min-w-[260px]"
+          >
+            {sampleUnits.map((u) => (
+              <option key={u.unit_id} value={u.unit_id}>
+                {u.unit_id} · {u.defect_type} · {u.heat_id || 'missing heat_id'}
+              </option>
+            ))}
+          </select>
+          <form onSubmit={handleManual} className="flex items-center gap-1.5">
+            <input
+              value={manualInput}
+              onChange={(e) => setManualInput(e.target.value)}
+              placeholder="Lookup ID"
+              className="w-28 rounded-lg border border-[#E2E2E2] dark:border-[#2C313E] bg-white dark:bg-[#161920] px-3 py-2 text-xs font-mono"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-[#171717] dark:bg-white text-white dark:text-[#111] px-3 py-2 text-xs font-medium hover:opacity-90 transition"
+            >
+              Go
+            </button>
+          </form>
         </div>
       </div>
 
       {loading ? (
-        <LoadingState message={`Tracing lineage for ${selectedUnit}...`} />
+        <LoadingState message={`Loading path for ${selectedUnit}...`} />
       ) : error ? (
-        <ErrorState
-          message={error}
-          retryLabel="Back to sample unit"
-          onRetry={() => setSelectedUnit(preferredUnitId || sampleUnits[0]?.unit_id || '')}
-        />
+        <ErrorState message={error} onRetry={() => setSelectedUnit(sampleUnits[0]?.unit_id || '')} />
       ) : !lineage ? (
         <EmptyState
-          title="No unit selected"
-          description="Choose a defective unit from the list above to visualize its supply-chain lineage."
+          title="Select a unit"
+          description="Pick a defective unit above to inspect its production lineage."
         />
       ) : (
-        <div className="pane-flush grid grid-cols-1 xl:grid-cols-12">
-          {/* Interactive Graph Canvas */}
-          <div className="xl:col-span-8 flex flex-col border-b xl:border-b-0 xl:border-r border-line-light dark:border-line-dark">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="surface lg:col-span-8 overflow-hidden flex flex-col">
             {!lineage.traced && (
-              <div className="border-b border-[#EBD09B] dark:border-[#6E4912] bg-ochre-soft dark:bg-ochre-dark-soft px-5 py-3 flex items-center gap-3 text-[14px] text-ochre dark:text-ochre-dark">
+              <div className="border-b border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                 <Unlink className="h-4 w-4 shrink-0" />
-                <span>
-                  Broken upstream link: <code className="font-mono font-semibold">heat_id</code> is
-                  missing in <code className="font-mono">assembly_qc.csv</code>. This unit cannot
-                  be traced back to a furnace or raw-material lot.
-                </span>
+                This unit is missing a heat_id in assembly_qc.csv, so upstream lot and furnace links are unavailable.
               </div>
             )}
-
-            <div className="h-[490px] w-full bg-surface-subtle dark:bg-canvas-dark">
+            <div className="h-[460px] w-full bg-[#F8F8F8] dark:bg-[#111318]">
               <ReactFlow
                 nodes={flowNodes}
                 edges={flowEdges}
                 nodeTypes={nodeTypes}
                 onNodeClick={(_, node) => setActiveNodeId(node.id)}
                 fitView
-                fitViewOptions={{ padding: 0.16, maxZoom: 1.05 }}
-                minZoom={0.45}
-                maxZoom={1.6}
+                fitViewOptions={{ padding: 0.28 }}
               >
-                <AutoFitController fitKey={fitKey} />
-                <Background color={isDark ? '#1E293B' : '#CBD5E1'} gap={22} size={1.2} />
+                <Background color={isDark ? '#242833' : '#DCDCDC'} gap={20} size={1} />
                 <Controls showInteractive={false} />
               </ReactFlow>
             </div>
           </div>
 
-          {/* Dedicated Node Details Side Panel */}
-          <div className="xl:col-span-4 p-5 sm:p-6 flex flex-col justify-between gap-6 bg-surface-light dark:bg-surface-dark">
+          <div className="surface lg:col-span-4 p-6 flex flex-col justify-between gap-5">
             {activeNode ? (
               <div className="space-y-5">
-                <div className="pb-4 border-b border-line-light dark:border-line-dark">
-                  <div className="text-[13px] font-medium text-ink-muted capitalize">
-                    {activeNode.stage === 'lot'
-                      ? 'Raw-material lot'
-                      : activeNode.stage === 'heat'
-                      ? 'Furnace heat'
-                      : 'Assembly unit'}
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400 capitalize">
+                    {activeNode.stage} details
                   </div>
-                  <div className="font-mono text-[22px] font-bold text-ink-primary dark:text-ink-dark-primary mt-1">
-                    {activeNode.label}
-                  </div>
-                  <div className="text-[15px] text-ink-secondary dark:text-ink-dark-secondary mt-0.5">
-                    {secondaryLine(activeNode)}
-                  </div>
+                  <h2 className="font-mono text-lg font-semibold mt-0.5">{activeNode.label}</h2>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    {activeNode.subtitle}
+                  </p>
                 </div>
 
-                {/* Plain-English Verdict */}
-                {activeAnalysis && (
-                  <div className="space-y-2.5 pb-4 border-b border-line-light dark:border-line-dark">
-                    <div className="text-[13.5px] font-semibold text-ink-primary dark:text-ink-dark-primary">
-                      What the analysis found
+                {activeNode.data?.analysis && (
+                  <div className="rounded-lg bg-neutral-50 dark:bg-[#111318] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-neutral-500 dark:text-neutral-400">Verdict</span>
+                      <SupportBadge
+                        label={activeNode.data.analysis.support_label}
+                        confounded={activeNode.status === 'confounded'}
+                      />
                     </div>
-                    <p className="text-[14.5px] leading-relaxed text-ink-secondary dark:text-ink-dark-secondary">
-                      {activeNode.status === 'confounded' ? (
-                        <>
-                          This node looks risky on raw numbers (
-                          <strong className="text-ink-primary dark:text-ink-dark-primary tabular">
-                            {fmtPct(activeAnalysis.naive_defect_rate, 1)}
-                          </strong>
-                          ), but that association fades once upstream lot quality is accounted for.
-                        </>
-                      ) : activeAnalysis.odds_ratio && activeAnalysis.support_label === 'plausible cause' ? (
-                        <>
-                          Linked batches show roughly{' '}
-                          <strong className="text-signal dark:text-signal-dark tabular">
-                            {activeAnalysis.odds_ratio.toFixed(1)}× higher failure odds
-                          </strong>{' '}
-                          even after accounting for other production factors.
-                        </>
-                      ) : (
-                        <>
-                          No strong independent defect risk was found for this node after
-                          confounder adjustment.
-                        </>
-                      )}
-                    </p>
+                    <div className="flex items-center justify-between text-xs tabular">
+                      <span className="text-neutral-500 dark:text-neutral-400">Raw defect rate</span>
+                      <span className="font-mono font-medium">
+                        {fmtPct(activeNode.data.analysis.naive_defect_rate, 1)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs tabular">
+                      <span className="text-neutral-500 dark:text-neutral-400">Adjusted odds ratio</span>
+                      <span className="font-mono font-medium">
+                        {activeNode.data.analysis.odds_ratio?.toFixed(2) ?? '—'}×
+                        {activeNode.data.analysis.odds_ratio_ci_low !== undefined && (
+                          <span className="text-neutral-400 ml-1">
+                            ({activeNode.data.analysis.odds_ratio_ci_low.toFixed(2)}–{activeNode.data.analysis.odds_ratio_ci_high.toFixed(2)})
+                          </span>
+                        )}
+                      </span>
+                    </div>
                   </div>
                 )}
 
-                {/* Key Readable Metrics */}
-                <dl className="divide-y divide-line-light dark:divide-line-dark text-[14.5px] tabular">
-                  {activeNode.data?.supplier && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Supplier</dt>
-                      <dd className="font-semibold">Supplier {activeNode.data.supplier}</dd>
-                    </div>
-                  )}
-                  {activeNode.data?.moisture_pct !== undefined && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Moisture content</dt>
-                      <dd
-                        className={`font-semibold ${
-                          activeNode.data.moisture_pct > 3.5
-                            ? 'text-signal dark:text-signal-dark'
-                            : ''
-                        }`}
-                      >
-                        {activeNode.data.moisture_pct}%
-                      </dd>
-                    </div>
-                  )}
-                  {activeNode.data?.carbon_pct !== undefined && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Carbon content</dt>
-                      <dd className="font-semibold">{activeNode.data.carbon_pct}%</dd>
-                    </div>
-                  )}
-                  {activeNode.data?.cooling_rate !== undefined && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Cooling rate</dt>
-                      <dd className="font-semibold">{activeNode.data.cooling_rate} °C/min</dd>
-                    </div>
-                  )}
-                  {activeNode.data?.peak_temp !== undefined && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Peak temperature</dt>
-                      <dd className="font-semibold">{activeNode.data.peak_temp} °C</dd>
-                    </div>
-                  )}
-                  {activeAnalysis?.naive_defect_rate !== null &&
-                    activeAnalysis?.naive_defect_rate !== undefined && (
-                      <div className="flex justify-between gap-3 py-2.5">
-                        <dt className="text-ink-muted">Observed defect rate</dt>
-                        <dd className="font-semibold">
-                          {fmtPct(activeAnalysis.naive_defect_rate, 1)}
-                        </dd>
-                      </div>
-                    )}
-                  {activeNode.data?.defect_type && (
-                    <div className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-muted">Defect type</dt>
-                      <dd className="font-semibold text-signal dark:text-signal-dark">
-                        {activeNode.data.defect_type}
-                      </dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between gap-3 py-2.5">
-                    <dt className="text-ink-muted">Traceability</dt>
-                    <dd
-                      className={`font-semibold ${
-                        lineage.traced
-                          ? 'text-pass dark:text-pass-dark'
-                          : 'text-ochre dark:text-ochre-dark'
-                      }`}
-                    >
-                      {lineage.traced ? 'Complete (lot → heat → unit)' : 'Missing heat_id'}
-                    </dd>
-                  </div>
-                </dl>
-
-                {/* Collapsible Technical Fields */}
-                <CollapsibleMath title="Show the math">
-                  <div className="space-y-3">
-                    {activeAnalysis?.odds_ratio && (
-                      <div className="rounded-[6px] bg-surface-subtle dark:bg-surface-dark-subtle p-3.5 text-[13.5px] tabular space-y-1">
-                        <div>
-                          <span className="text-ink-muted">Adjusted odds ratio:</span>{' '}
-                          <strong>{activeAnalysis.odds_ratio.toFixed(2)}×</strong>
+                <div>
+                  <h3 className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
+                    Normalized fields
+                  </h3>
+                  <dl className="divide-y divide-[#F2F2F2] dark:divide-[#20242E] text-xs">
+                    {Object.entries(activeNode.data || {})
+                      .filter(
+                        ([k, v]) =>
+                          !['analysis', 'supplier_analysis', 'factor_key', 'supplier_factor_key'].includes(k) &&
+                          v !== null &&
+                          v !== undefined
+                      )
+                      .map(([k, v]) => (
+                        <div key={k} className="flex items-start justify-between gap-3 py-1.5">
+                          <dt className="font-mono text-neutral-400 shrink-0">{k}</dt>
+                          <dd className="font-mono text-right break-all">
+                            {Array.isArray(v) ? v.join(', ') : String(v)}
+                          </dd>
                         </div>
-                        <div>
-                          <span className="text-ink-muted">95% bootstrap CI:</span>{' '}
-                          <strong>
-                            [{activeAnalysis.odds_ratio_ci_low?.toFixed(2) ?? '—'},{' '}
-                            {activeAnalysis.odds_ratio_ci_high?.toFixed(2) ?? '—'}]
-                          </strong>
-                        </div>
-                      </div>
-                    )}
-                    <dl className="divide-y divide-line-light/70 dark:divide-line-dark text-[12.5px] font-mono tabular max-h-48 overflow-y-auto pr-1">
-                      {Object.entries(activeNode.data || {})
-                        .filter(
-                          ([k, v]) =>
-                            ![
-                              'analysis',
-                              'supplier_analysis',
-                              'factor_key',
-                              'supplier_factor_key',
-                            ].includes(k) &&
-                            v !== null &&
-                            v !== undefined
-                        )
-                        .map(([k, v]) => (
-                          <div key={k} className="flex items-start justify-between gap-3 py-1.5">
-                            <dt className="text-ink-muted shrink-0">{k}</dt>
-                            <dd className="text-right break-all">
-                              {Array.isArray(v) ? v.join(', ') : String(v)}
-                            </dd>
-                          </div>
-                        ))}
-                    </dl>
-                  </div>
-                </CollapsibleMath>
+                      ))}
+                  </dl>
+                </div>
               </div>
             ) : (
-              <div className="text-[14.5px] text-ink-muted">
-                Click a node in the graph to inspect its details.
-              </div>
+              <p className="text-sm text-neutral-500">Click a node to view its details.</p>
             )}
 
             {activeNode?.data?.factor_key && (
               <button
-                type="button"
                 onClick={() => onInspectFactor(activeNode.data.factor_key)}
-                className="rt-btn-primary w-full"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#171717] dark:bg-white text-white dark:text-[#111] px-4 py-2.5 text-sm font-medium hover:opacity-90 transition"
               >
-                Open counterfactual evidence
+                View evidence
                 <ArrowRight className="h-4 w-4" />
               </button>
             )}
