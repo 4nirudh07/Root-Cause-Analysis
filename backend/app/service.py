@@ -9,9 +9,11 @@ from backend.analysis import (
     AnalysisResult,
     analyze_bundle,
     load_and_join_directory,
+    load_and_join_frames,
     load_and_join_memory,
     run_benchmark,
 )
+import pandas as pd
 from backend.data_gen import (
     ScenarioConfig,
     default_scenario_config,
@@ -113,6 +115,36 @@ class ScenarioStore:
         bundle = load_and_join_memory(ds)
         self._result = analyze_bundle(bundle, n_bootstrap=60, seed=cfg.seed)
         self._active_config = cfg.to_dict()
+        return self.get_scenario_info()
+
+    def load_uploaded(
+        self,
+        raw_material_df: pd.DataFrame,
+        furnace_df: pd.DataFrame,
+        assembly_df: pd.DataFrame,
+        label: str = "uploaded-csv",
+    ) -> dict[str, Any]:
+        bundle = load_and_join_frames(raw_material_df, furnace_df, assembly_df)
+        traced = bundle.joined[bundle.joined["traced_to_lot"]]
+        if len(traced) < 10:
+            raise ValueError(
+                f"Only {len(traced)} units could be traced from assembly_qc → furnace → raw_material "
+                "(need at least 10). Check that lot_id and heat_id values match across files."
+            )
+        n_classes = int(traced["is_defect"].nunique())
+        if n_classes < 2:
+            raise ValueError(
+                "Uploaded assembly_qc.csv must contain both 'pass' and 'defect' rows "
+                "among traced units to run statistical analysis."
+            )
+
+        self._result = analyze_bundle(bundle, n_bootstrap=60, seed=42)
+        self._is_default = False
+        self._active_config = {
+            "scenario_id": label,
+            "seed": None,
+            "description": "User-uploaded production logs.",
+        }
         return self.get_scenario_info()
 
     def get_benchmark(self, n_scenarios: int = 30, force: bool = False) -> dict[str, Any]:

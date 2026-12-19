@@ -46,3 +46,41 @@ def test_api_endpoints_happy_path():
         assert len(ev.json()["raw_material_rows"]) >= 1
         assert len(ev.json()["furnace_rows"]) >= 1
         assert len(ev.json()["assembly_qc_rows"]) >= 1
+
+
+def test_upload_endpoint_valid_and_invalid():
+    from pathlib import Path
+
+    data_dir = Path("backend/data")
+    with TestClient(app) as client:
+        # Missing columns should return 400
+        bad = client.post(
+            "/api/upload",
+            files={
+                "raw_material": ("raw_material.csv", b"wrong_col\n1\n", "text/csv"),
+                "furnace": ("furnace.csv", (data_dir / "furnace.csv").read_bytes(), "text/csv"),
+                "assembly_qc": ("assembly_qc.csv", (data_dir / "assembly_qc.csv").read_bytes(), "text/csv"),
+            },
+        )
+        assert bad.status_code == 400
+        assert "missing required columns" in bad.json()["detail"].lower()
+
+        # Valid upload of the 3 CSVs succeeds and updates scenario
+        ok = client.post(
+            "/api/upload",
+            files={
+                "raw_material": ("raw_material.csv", (data_dir / "raw_material.csv").read_bytes(), "text/csv"),
+                "furnace": ("furnace.csv", (data_dir / "furnace.csv").read_bytes(), "text/csv"),
+                "assembly_qc": ("assembly_qc.csv", (data_dir / "assembly_qc.csv").read_bytes(), "text/csv"),
+            },
+        )
+        assert ok.status_code == 200
+        body = ok.json()
+        assert body["scenario_id"] == "uploaded-csv"
+        assert body["is_default"] is False
+        assert body["coverage"]["total_units"] == 5000
+
+        # Reset back to default cached scenario
+        rst = client.post("/api/scenario/regenerate", json={"mode": "default", "seed": 42})
+        assert rst.status_code == 200
+        assert rst.json()["is_default"] is True

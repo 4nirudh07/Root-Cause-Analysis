@@ -108,9 +108,17 @@ def _normalize_and_join(
     fu["start_dt"] = pd.to_datetime(
         fu["start_time"], format="%d/%m/%Y %H:%M", utc=True, errors="coerce"
     )
+    if fu["start_dt"].isna().any():
+        fu.loc[fu["start_dt"].isna(), "start_dt"] = pd.to_datetime(
+            fu.loc[fu["start_dt"].isna(), "start_time"], utc=True, errors="coerce"
+        )
     fu["end_dt"] = pd.to_datetime(
         fu["end_time"], format="%d/%m/%Y %H:%M", utc=True, errors="coerce"
     )
+    if fu["end_dt"].isna().any():
+        fu.loc[fu["end_dt"].isna(), "end_dt"] = pd.to_datetime(
+            fu.loc[fu["end_dt"].isna(), "end_time"], utc=True, errors="coerce"
+        )
     fu["peak_temp"] = pd.to_numeric(fu["peak_temp"], errors="coerce")
     fu["cooling_rate"] = pd.to_numeric(fu["cooling_rate"], errors="coerce")
 
@@ -187,7 +195,13 @@ def _normalize_and_join(
     aq["shift"] = aq["shift"].astype(str).str.strip().str.lower()
     aq["operator"] = aq["operator"].astype(str).str.strip().str.upper()
     aq["ts_epoch"] = pd.to_numeric(aq["ts"], errors="coerce")
-    aq["assembled_dt"] = pd.to_datetime(aq["ts_epoch"], unit="s", utc=True, errors="coerce")
+    aq["assembled_dt"] = pd.to_datetime(
+        aq["ts_epoch"], unit="s", utc=True, errors="coerce"
+    )
+    if aq["assembled_dt"].isna().any():
+        aq.loc[aq["assembled_dt"].isna(), "assembled_dt"] = pd.to_datetime(
+            aq.loc[aq["assembled_dt"].isna(), "ts"], utc=True, errors="coerce"
+        )
     aq["torque"] = pd.to_numeric(aq["torque"], errors="coerce")
     aq["inspection"] = aq["inspection"].astype(str).str.strip().str.lower()
     aq["is_defect"] = (aq["inspection"] == "defect").astype(int)
@@ -291,6 +305,15 @@ def load_and_join_memory(dataset: GeneratedDataset) -> DataBundle:
     fu = pd.DataFrame(dataset.furnaces)
     aq = pd.DataFrame(dataset.assembly_qc)
     return _normalize_and_join(rm, fu, aq, ground_truth=dataset.ground_truth)
+
+
+def load_and_join_frames(
+    raw_material_df: pd.DataFrame,
+    furnace_df: pd.DataFrame,
+    assembly_df: pd.DataFrame,
+) -> DataBundle:
+    """Normalize and join user-uploaded CSV DataFrames (no ground truth)."""
+    return _normalize_and_join(raw_material_df, furnace_df, assembly_df, ground_truth=None)
 
 
 def build_unit_lineage(

@@ -16,13 +16,38 @@ Endpoints:
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from io import BytesIO
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+import pandas as pd
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .service import store
+
+REQUIRED_COLUMNS = {
+    "raw_material": {"lot_id", "supplier", "received_at", "moisture_pct", "carbon_pct"},
+    "furnace": {"heat_id", "furnace_id", "lot_ids", "start_time", "end_time", "peak_temp", "cooling_rate"},
+    "assembly_qc": {"unit_id", "line", "shift", "operator", "heat_id", "ts", "torque", "inspection", "defect_type"},
+}
+
+
+async def _parse_uploaded_csv(file: UploadFile, name: str) -> pd.DataFrame:
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail=f"{name}.csv is empty.")
+    try:
+        df = pd.read_csv(BytesIO(raw), dtype=str, keep_default_na=False)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not parse {name}.csv: {exc}") from exc
+    missing = sorted(REQUIRED_COLUMNS[name] - set(df.columns))
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{name}.csv is missing required columns: {', '.join(missing)}",
+        )
+    return df
 
 
 @asynccontextmanager
@@ -118,6 +143,21 @@ def get_evidence(
     if not res.get("found"):
         raise HTTPException(status_code=404, detail=f"Factor '{factor}' not found.")
     return res
+
+
+@app.post("/api/upload")
+async def upload_csvs(
+    raw_material: UploadFile = File(...),
+    furnace: UploadFile = File(...),
+    assembly_qc: UploadFile = File(...),
+) -> dict:
+    rm_df = await _parse_uploaded_csv(raw_material, "raw_material")
+    fu_df = await _parse_uploaded_csv(furnace, "furnace")
+    aq_df = await _parse_uploaded_csv(assembly_qc, "assembly_qc")
+    try:
+        return store.load_uploaded(rm_df, fu_df, aq_df, label="uploaded-csv")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/benchmark")

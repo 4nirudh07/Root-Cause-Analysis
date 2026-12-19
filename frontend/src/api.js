@@ -35,6 +35,27 @@ export const api = {
     request(`/api/evidence?factor=${encodeURIComponent(factor)}&max_rows=${maxRows}`),
   getBenchmark: (nScenarios = 30, force = false) =>
     request(`/api/benchmark?n_scenarios=${nScenarios}&force=${force}`),
+  uploadCsvs: async ({ rawMaterial, furnace, assemblyQc }) => {
+    const form = new FormData();
+    form.append('raw_material', rawMaterial);
+    form.append('furnace', furnace);
+    form.append('assembly_qc', assemblyQc);
+    const res = await fetch(`${API_BASE}/api/upload`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) {
+      let detail = `Upload failed (${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore non-json error body
+      }
+      throw new Error(detail);
+    }
+    return res.json();
+  },
 };
 
 export function fmtPct(val, digits = 1) {

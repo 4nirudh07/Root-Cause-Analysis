@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { Moon, RefreshCw, Sun, Upload } from 'lucide-react';
 import { api } from './api';
 import BenchmarkTab from './components/BenchmarkTab';
 import EvidenceTab from './components/EvidenceTab';
 import InvestigationTab from './components/InvestigationTab';
 import LineageTab from './components/LineageTab';
 import OverviewTab from './components/OverviewTab';
+import UploadModal from './components/UploadModal';
 import { ErrorState, LoadingState } from './components/ui';
 
 const NAV = [
@@ -30,6 +31,7 @@ export default function App() {
 
   const [checkedConfounders, setCheckedConfounders] = useState(false);
   const [selectedFactor, setSelectedFactor] = useState(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -146,6 +148,14 @@ export default function App() {
               </button>
             )}
             <button
+              onClick={() => setUploadOpen(true)}
+              disabled={regenerating || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] dark:border-[#2C313E] px-2.5 py-1.5 text-xs font-medium hover:bg-neutral-50 dark:hover:bg-[#1D212A] disabled:opacity-50 transition"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Upload CSVs</span>
+            </button>
+            <button
               onClick={() => handleRegenerate('random')}
               disabled={regenerating || loading}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] dark:border-[#2C313E] px-2.5 py-1.5 text-xs font-medium hover:bg-neutral-50 dark:hover:bg-[#1D212A] disabled:opacity-50 transition"
@@ -226,6 +236,15 @@ export default function App() {
           </>
         )}
       </main>
+      {uploadOpen && (
+        <UploadModal
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setCheckedConfounders(false);
+            loadAll();
+          }}
+        />
+      )}
     </div>
   );
 }
