@@ -1,10 +1,11 @@
-import React from 'react';
-import { ArrowRight, GitBranch } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowRight, GitBranch, Link2, ShieldAlert } from 'lucide-react';
 import {
   Bar,
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -13,7 +14,19 @@ import {
 } from 'recharts';
 import { fmtPct } from '../api';
 import { DEFECT_TYPE_COLORS, getChartTheme } from '../theme';
-import { KpiTile, PageHeader, SectionTitle } from './ui';
+import { CollapsibleMath, PageHeader, SectionTitle } from './ui';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function fmtShortDate(isoDate) {
+  if (!isoDate) return '';
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (Number.isNaN(m) || Number.isNaN(d) || !MONTHS[m]) return isoDate;
+  return `${MONTHS[m]} ${d}`;
+}
 
 export default function OverviewTab({
   overview,
@@ -25,119 +38,217 @@ export default function OverviewTab({
   const { kpis, coverage, defect_trend = [], defect_breakdown = [], confounder_preview = [] } = overview;
   const theme = getChartTheme(isDark);
 
-  const trendData = defect_trend.map((d) => ({
-    date: d.date.slice(5),
-    fullDate: d.date,
-    ratePct: Number((d.defect_rate * 100).toFixed(2)),
-    cracks: d.cracks,
-    defects: d.defects,
-    units: d.units,
-  }));
+  const trendData = useMemo(
+    () =>
+      defect_trend.map((d) => ({
+        date: d.date,
+        label: fmtShortDate(d.date),
+        ratePct: Number((d.defect_rate * 100).toFixed(2)),
+        cracks: d.cracks,
+        defects: d.defects,
+        units: d.units,
+      })),
+    [defect_trend]
+  );
+
+  // Pick one tick approximately every 7 days (always includes first date, avoids overlapping)
+  const weeklyTicks = useMemo(() => {
+    if (trendData.length === 0) return [];
+    const step = trendData.length >= 14 ? 7 : Math.max(1, Math.round(trendData.length / 4));
+    const chosen = [];
+    for (let i = 0; i < trendData.length; i += step) {
+      chosen.push(trendData[i].date);
+    }
+    const last = trendData[trendData.length - 1].date;
+    const lastIdx = trendData.findIndex((d) => d.date === chosen[chosen.length - 1]);
+    if (chosen.length > 0 && trendData.length - 1 - lastIdx >= 5) {
+      chosen.push(last);
+    }
+    return chosen;
+  }, [trendData]);
+
+  // Identify the real peak defect spike from the actual dataset timeline
+  const peakPoint = useMemo(() => {
+    if (trendData.length === 0) return null;
+    let best = trendData[0];
+    for (const pt of trendData) {
+      if (pt.ratePct > best.ratePct) best = pt;
+    }
+    return best;
+  }, [trendData]);
 
   const baselinePct = Number((kpis.overall_defect_rate * 100).toFixed(2));
   const totalBreakdown = defect_breakdown.reduce((acc, r) => acc + r.count, 0) || 1;
   const crackSharePct = ((kpis.crack_defects / Math.max(1, kpis.total_defects)) * 100).toFixed(1);
 
+  const shortCauseName = kpis.top_corrected_cause
+    ? kpis.top_corrected_cause.replace(/ \(Supplier [A-Z]\)/, '')
+    : null;
+
   return (
     <div className="space-y-6 animate-view-enter">
       <PageHeader
-        eyebrow="01 · System Overview"
-        title="Production Quality & Lineage Health"
-        description="Unified telemetry reconciled across raw-material, furnace, and assembly QC logs."
+        title="Manufacturing Defect Overview"
+        description="A unified view of inspected units across raw-material, furnace, and assembly quality logs."
         actions={
           <>
-            <button onClick={onOpenLineage} className="rt-btn-secondary">
-              <GitBranch className="h-3.5 w-3.5" />
-              Trace lineage
+            <button type="button" onClick={onOpenLineage} className="rt-btn-secondary">
+              <GitBranch className="h-4 w-4" />
+              Open lineage
             </button>
-            <button onClick={onRunInvestigation} className="rt-btn-primary">
-              Run investigation
-              <ArrowRight className="h-3.5 w-3.5" />
+            <button type="button" onClick={onRunInvestigation} className="rt-btn-primary">
+              See investigation
+              <ArrowRight className="h-4 w-4" />
             </button>
           </>
         }
       />
 
-      {/* Unified KPI Strip */}
-      <div className="pane-flush grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-line-light dark:divide-line-dark">
-        <KpiTile
-          label="Inspected units"
-          value={kpis.total_units.toLocaleString()}
-          sub={`${kpis.total_lots} lots · ${kpis.total_heats} heats`}
-        />
-        <KpiTile
-          label="Lineage coverage"
-          value={`${kpis.pct_units_traced.toFixed(1)}%`}
-          tone="pass"
-          sub={`${coverage.missing_heat_id_count} missing heat_id (${coverage.missing_heat_id_pct}%)`}
-        />
-        <KpiTile
-          label="Defect rate"
-          value={fmtPct(kpis.overall_defect_rate, 2)}
-          tone="signal"
-          sub={`${kpis.total_defects.toLocaleString()} failed units`}
-        />
-        <KpiTile
-          label="Crack share"
-          value={`${crackSharePct}%`}
-          sub={`${kpis.crack_defects.toLocaleString()} crack records`}
-        />
-        <KpiTile
-          label="Confounders flagged"
-          value={kpis.confounders_flagged}
-          tone="amber"
-          sub={`${scenario?.scenario_id || '—'} · seed ${scenario?.seed ?? '—'}`}
-          className="col-span-2 md:col-span-1"
-        />
+      {/* HIERARCHICAL KPI SECTION (1 Primary Hero + Secondary Row + Combined Status Strip) */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Primary Hero KPI: Defect Rate */}
+          <div className="pane p-6 sm:p-7 lg:col-span-5 flex flex-col justify-between border-l-[4px] border-l-signal dark:border-l-signal-dark">
+            <div className="text-[14px] font-semibold text-ink-secondary dark:text-ink-dark-secondary">
+              Overall defect rate
+            </div>
+            <div className="text-[44px] sm:text-[50px] font-bold tracking-[-0.035em] leading-none text-signal dark:text-signal-dark mt-2 tabular">
+              {fmtPct(kpis.overall_defect_rate, 2)}
+            </div>
+            <div className="text-[14.5px] text-ink-secondary dark:text-ink-dark-secondary mt-3 tabular">
+              <strong className="font-semibold text-ink-primary dark:text-ink-dark-primary">
+                {kpis.total_defects.toLocaleString()}
+              </strong>{' '}
+              defective out of{' '}
+              <strong className="font-semibold text-ink-primary dark:text-ink-dark-primary">
+                {kpis.total_units.toLocaleString()}
+              </strong>{' '}
+              inspected units
+            </div>
+          </div>
+
+          {/* Secondary KPIs (quieter visual hierarchy) */}
+          <div className="pane lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line-light dark:divide-line-dark">
+            <div className="p-5 flex flex-col justify-center">
+              <div className="text-[13px] font-medium text-ink-muted">Inspected units</div>
+              <div className="text-[28px] font-bold tracking-[-0.025em] mt-1 tabular">
+                {kpis.total_units.toLocaleString()}
+              </div>
+              <div className="text-[13.5px] text-ink-muted mt-1 tabular">
+                {kpis.total_lots} lots · {kpis.total_heats} heats
+              </div>
+            </div>
+            <div className="p-5 flex flex-col justify-center">
+              <div className="text-[13px] font-medium text-ink-muted">Defective units</div>
+              <div className="text-[28px] font-bold tracking-[-0.025em] mt-1 tabular">
+                {kpis.total_defects.toLocaleString()}
+              </div>
+              <div className="text-[13.5px] text-ink-muted mt-1 tabular">
+                {kpis.crack_defects.toLocaleString()} crack defects
+              </div>
+            </div>
+            <div className="p-5 col-span-2 sm:col-span-1 flex flex-col justify-center">
+              <div className="text-[13px] font-medium text-ink-muted">Crack share</div>
+              <div className="text-[28px] font-bold tracking-[-0.025em] mt-1 tabular">
+                {crackSharePct}%
+              </div>
+              <div className="text-[13.5px] text-ink-muted mt-1">
+                Primary failure mode
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Combined Compact Status Strip (Lineage coverage + Confounders flagged) */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 rounded-[6px] bg-surface-light/80 dark:bg-surface-dark/80 border border-line-light dark:border-line-dark text-[14px] text-ink-secondary dark:text-ink-dark-secondary">
+          <span className="inline-flex items-center gap-2 tabular">
+            <Link2 className="h-4 w-4 text-pass dark:text-pass-dark shrink-0" />
+            <strong className="font-semibold text-pass dark:text-pass-dark">
+              {kpis.pct_units_traced.toFixed(1)}%
+            </strong>{' '}
+            lineage coverage ({coverage.missing_heat_id_count} units missing heat_id)
+          </span>
+          <span className="hidden sm:inline text-line-strong dark:text-line-dark-strong">|</span>
+          <span className="inline-flex items-center gap-2 tabular">
+            <ShieldAlert className="h-4 w-4 text-ochre dark:text-ochre-dark shrink-0" />
+            <strong className="font-semibold text-ochre dark:text-ochre-dark">
+              {kpis.confounders_flagged}
+            </strong>{' '}
+            {kpis.confounders_flagged === 1 ? 'confounder flagged' : 'confounders flagged'}
+          </span>
+          {scenario?.scenario_id && (
+            <>
+              <span className="hidden sm:inline text-line-strong dark:text-line-dark-strong">|</span>
+              <span className="text-[13.5px] text-ink-muted">
+                Scenario <code className="font-mono">{scenario.scenario_id}</code> (seed{' '}
+                <span className="tabular">{scenario.seed}</span>)
+              </span>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Main Analytical Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Main Analytical Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Production Timeline */}
-        <div className="pane p-5 sm:p-6 lg:col-span-8 flex flex-col">
-          <div className="pb-4 border-b border-line-light dark:border-line-dark flex flex-wrap items-end justify-between gap-3">
-            <SectionTitle
-              eyebrow="Production timeline"
-              title="Daily defect rate (%) and crack count"
-            />
-            <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-ink-secondary dark:text-ink-dark-secondary">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 h-[2px] bg-signal dark:bg-signal-dark rounded-full inline-block" />
-                Defect rate
+        <div className="pane p-5 sm:p-6 lg:col-span-8 flex flex-col justify-between">
+          <div>
+            <div className="pb-4 border-b border-line-light dark:border-line-dark flex flex-wrap items-end justify-between gap-3">
+              <SectionTitle
+                title="Daily defect rate and crack volume"
+                right={
+                  peakPoint && (
+                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] bg-signal-soft dark:bg-signal-dark-soft border border-[#F3C6C6] dark:border-[#632629] text-[13px] font-semibold text-signal-hover dark:text-signal-dark">
+                      Peak {peakPoint.label}: {peakPoint.ratePct}%
+                      {shortCauseName ? ` · ${shortCauseName}` : ''}
+                    </span>
+                  )
+                }
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-5 text-[13px] text-ink-secondary dark:text-ink-dark-secondary mt-3">
+              <span className="inline-flex items-center gap-2">
+                <span className="w-4 h-[2.5px] bg-signal dark:bg-signal-dark rounded-full inline-block" />
+                Defect rate (%)
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[2px] bg-accent/25 dark:bg-accent-dark/30 border border-accent/40 dark:border-accent-dark/50 inline-block" />
-                Cracks
+              <span className="inline-flex items-center gap-2">
+                <span className="w-3 h-3 rounded-[2px] bg-accent/25 dark:bg-accent-dark/30 border border-accent/45 inline-block" />
+                Crack count
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 border-t border-dashed border-ink-muted inline-block" />
-                Mean {baselinePct}%
+              <span className="inline-flex items-center gap-2">
+                <span className="w-4 border-t-[1.5px] border-dashed border-ink-muted inline-block" />
+                Average ({baselinePct}%)
               </span>
             </div>
           </div>
 
-          <div className="h-[280px] mt-5">
+          <div className="h-[252px] mt-4">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={trendData} margin={{ top: 8, right: 6, left: -14, bottom: 0 }}>
+              <ComposedChart data={trendData} margin={{ top: 14, right: 12, left: -8, bottom: 4 }}>
                 <CartesianGrid stroke={theme.grid} strokeDasharray="2 3" vertical={false} />
                 <XAxis
                   dataKey="date"
-                  tick={{ fill: theme.tick, fontSize: 10.5, fontFamily: 'IBM Plex Mono' }}
+                  ticks={weeklyTicks}
+                  tickFormatter={fmtShortDate}
+                  tick={{ fill: theme.tick, fontSize: 13 }}
                   axisLine={{ stroke: theme.axis }}
                   tickLine={false}
+                  interval={0}
                 />
                 <YAxis
                   yAxisId="rate"
                   tickFormatter={(v) => `${v}%`}
-                  tick={{ fill: theme.tick, fontSize: 10.5, fontFamily: 'IBM Plex Mono' }}
+                  tick={{ fill: theme.tick, fontSize: 13 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis yAxisId="count" orientation="right" hide />
                 <Tooltip
-                  cursor={{ stroke: theme.tick, strokeOpacity: 0.25, strokeDasharray: '3 3' }}
+                  cursor={{ stroke: theme.tick, strokeOpacity: 0.28, strokeDasharray: '3 3' }}
                   contentStyle={theme.tooltipStyle}
                   labelStyle={theme.tooltipLabelStyle}
+                  labelFormatter={fmtShortDate}
                   formatter={(v, name) =>
                     name === 'ratePct' ? [`${v}%`, 'Defect rate'] : [v, 'Crack defects']
                   }
@@ -147,35 +258,55 @@ export default function OverviewTab({
                   y={baselinePct}
                   stroke={theme.muted}
                   strokeDasharray="3 3"
-                  strokeWidth={1}
+                  strokeWidth={1.2}
                 />
+                {peakPoint && (
+                  <ReferenceLine
+                    yAxisId="rate"
+                    x={peakPoint.date}
+                    stroke={theme.signal}
+                    strokeOpacity={0.35}
+                    strokeDasharray="3 3"
+                  />
+                )}
                 <Bar
                   yAxisId="count"
                   dataKey="cracks"
                   fill={theme.accent}
                   fillOpacity={isDark ? 0.34 : 0.18}
                   radius={[2, 2, 0, 0]}
-                  maxBarSize={16}
+                  maxBarSize={18}
                 />
                 <Line
                   yAxisId="rate"
                   type="monotone"
                   dataKey="ratePct"
                   stroke={theme.signal}
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: theme.signal, strokeWidth: 0 }}
-                  activeDot={{ r: 4.5, fill: theme.signal, stroke: theme.surface, strokeWidth: 2 }}
+                  strokeWidth={2.4}
+                  dot={{ r: 2.8, fill: theme.signal, strokeWidth: 0 }}
+                  activeDot={{ r: 5, fill: theme.signal, stroke: theme.surface, strokeWidth: 2 }}
                 />
+                {peakPoint && (
+                  <ReferenceDot
+                    yAxisId="rate"
+                    x={peakPoint.date}
+                    y={peakPoint.ratePct}
+                    r={6}
+                    fill={theme.signal}
+                    stroke={theme.surface}
+                    strokeWidth={2}
+                  />
+                )}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Right Column: Failure Modes + Diagnostic Brief */}
+        {/* Right Column: Failure Modes + Investigation Brief */}
         <div className="lg:col-span-4 flex flex-col gap-5">
           <div className="pane p-5 sm:p-6">
             <div className="pb-3.5 border-b border-line-light dark:border-line-dark">
-              <SectionTitle eyebrow="Failure modes" title="Defect distribution" />
+              <SectionTitle title="Defect breakdown" />
             </div>
             <div className="mt-4 space-y-4">
               {defect_breakdown.map((row) => {
@@ -183,16 +314,16 @@ export default function OverviewTab({
                 const color = DEFECT_TYPE_COLORS[row.type] || '#64748B';
                 return (
                   <div key={row.type}>
-                    <div className="flex items-baseline justify-between text-[12.5px] mb-1.5">
-                      <span className="font-mono font-medium text-ink-primary dark:text-ink-dark-primary">
-                        {row.type}
+                    <div className="flex items-baseline justify-between text-[14.5px] mb-1.5">
+                      <span className="font-semibold text-ink-primary dark:text-ink-dark-primary capitalize">
+                        {row.type.replace('_', ' ')}
                       </span>
-                      <span className="font-mono text-[11.5px] tabular text-ink-secondary dark:text-ink-dark-secondary">
+                      <span className="text-[13.5px] tabular text-ink-secondary dark:text-ink-dark-secondary">
                         {row.count}{' '}
                         <span className="text-ink-muted">({share.toFixed(1)}%)</span>
                       </span>
                     </div>
-                    <div className="h-[6px] w-full rounded-full bg-surface-subtle dark:bg-surface-dark-subtle overflow-hidden">
+                    <div className="h-[7px] w-full rounded-full bg-surface-subtle dark:bg-surface-dark-subtle overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{ width: `${share}%`, backgroundColor: color }}
@@ -204,148 +335,95 @@ export default function OverviewTab({
             </div>
           </div>
 
-          <div className="pane p-5 sm:p-6 border-l-[3px] border-l-ochre dark:border-l-ochre-dark flex-1 flex flex-col justify-between gap-5">
+          <div className="pane p-5 sm:p-6 border-l-[4px] border-l-ochre dark:border-l-ochre-dark flex-1 flex flex-col justify-between gap-4">
             <div>
-              <div className="section-label text-ochre dark:text-ochre-dark">
-                Preliminary diagnostic
+              <div className="text-[13px] font-semibold text-ochre dark:text-ochre-dark">
+                Why naive rankings mislead
               </div>
               {confounder_preview.length > 0 ? (
-                <p className="text-[13px] leading-relaxed text-ink-primary dark:text-ink-dark-primary mt-2.5">
+                <p className="text-[14.5px] leading-relaxed text-ink-primary dark:text-ink-dark-primary mt-2">
                   {confounder_preview[0].message}
                 </p>
               ) : (
-                <p className="text-[13px] leading-relaxed text-ink-secondary dark:text-ink-dark-secondary mt-2.5">
-                  Compare unadjusted univariate defect rates against joint L2-regularized
-                  logistic regression to check for routing confounders and decoys.
+                <p className="text-[14.5px] leading-relaxed text-ink-secondary dark:text-ink-dark-secondary mt-2">
+                  Open the Investigation page to compare initial defect rankings against
+                  confounder-adjusted results.
                 </p>
               )}
-
-              {(kpis.top_naive_suspect || kpis.top_corrected_cause) && (
-                <dl className="mt-4 pt-3.5 border-t border-line-light dark:border-line-dark space-y-1.5 text-[12px]">
-                  {kpis.top_naive_suspect && (
-                    <div className="flex items-baseline justify-between gap-2">
-                      <dt className="text-ink-muted dark:text-ink-dark-secondary shrink-0">
-                        Top naive suspect
-                      </dt>
-                      <dd className="font-mono text-[11px] text-ochre dark:text-ochre-dark font-medium truncate text-right">
-                        {kpis.top_naive_suspect}
-                      </dd>
-                    </div>
-                  )}
-                  {kpis.top_corrected_cause && (
-                    <div className="flex items-baseline justify-between gap-2">
-                      <dt className="text-ink-muted dark:text-ink-dark-secondary shrink-0">
-                        Top corrected cause
-                      </dt>
-                      <dd className="font-mono text-[11px] text-signal dark:text-signal-dark font-medium truncate text-right">
-                        {kpis.top_corrected_cause}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-line-light dark:border-line-dark">
-              <button onClick={onRunInvestigation} className="rt-btn-dark">
-                Inspect ranking
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={onOpenLineage}
-                className="text-[12px] font-medium text-accent dark:text-accent-dark hover:underline"
-              >
-                Trace unit lineage →
-              </button>
-            </div>
+            <button type="button" onClick={onRunInvestigation} className="rt-btn-dark w-full">
+              Explore the rank shift
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Data Ingestion & Normalization Ledger */}
-      <div className="pane-flush">
-        <div className="px-5 sm:px-6 py-4 border-b border-line-light dark:border-line-dark flex flex-wrap items-center justify-between gap-3">
-          <SectionTitle
-            eyebrow="Cross-system join ledger"
-            title="Source schemas reconciled to UTC unit-level table"
-          />
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] bg-pass-soft dark:bg-pass-dark-soft text-pass dark:text-pass-dark font-mono text-[11px] font-medium tabular">
-            {coverage.chronology_valid_pct}% chronology valid (received ≤ heat ≤ assembly)
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-[12.5px]">
-            <thead className="rt-table-head">
-              <tr>
-                <th className="text-left px-5 sm:px-6 py-2.5">Source log</th>
-                <th className="text-left px-4 py-2.5">Records</th>
-                <th className="text-left px-4 py-2.5">Incoming timestamp</th>
-                <th className="text-left px-4 py-2.5">Join key handling</th>
-                <th className="text-right px-5 sm:px-6 py-2.5">Normalizations</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono text-[12px] tabular">
-              <tr className="rt-table-row">
-                <td className="px-5 sm:px-6 py-3 font-semibold text-ink-primary dark:text-ink-dark-primary">
-                  raw_material.csv
-                </td>
-                <td className="px-4 py-3">{coverage.total_lots} lots</td>
-                <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
-                  ISO 8601 UTC
-                </td>
-                <td className="px-4 py-3 text-ink-muted">—</td>
-                <td className="px-5 sm:px-6 py-3 text-right">
-                  {coverage.format_normalizations.raw_material_lot_ids}
-                </td>
-              </tr>
-              <tr className="rt-table-row">
-                <td className="px-5 sm:px-6 py-3 font-semibold text-ink-primary dark:text-ink-dark-primary">
-                  furnace.csv
-                </td>
-                <td className="px-4 py-3">{coverage.total_heats} heats</td>
-                <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
-                  DD/MM/YYYY HH:mm → UTC
-                </td>
-                <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
-                  1–2 lot_ids delimited by ;
-                </td>
-                <td className="px-5 sm:px-6 py-3 text-right">
-                  {coverage.format_normalizations.furnace_lot_ids}
-                  {coverage.format_normalizations.furnace_heat_ids > 0 && (
-                    <span className="text-ink-muted ml-1">
-                      (+{coverage.format_normalizations.furnace_heat_ids} heat)
+      {/* Collapsible Data Ingestion Ledger */}
+      <CollapsibleMath
+        title="Show source data & join summary"
+        subtitle={`${coverage.chronology_valid_pct}% chronology valid across 3 heterogeneous CSV logs`}
+      >
+        <div className="pane-flush">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[14px]">
+              <thead className="rt-table-head">
+                <tr>
+                  <th className="text-left px-5 py-2.5">Source log</th>
+                  <th className="text-left px-4 py-2.5">Records</th>
+                  <th className="text-left px-4 py-2.5">Incoming timestamp</th>
+                  <th className="text-left px-4 py-2.5">Join key handling</th>
+                  <th className="text-right px-5 py-2.5">Normalizations</th>
+                </tr>
+              </thead>
+              <tbody className="tabular">
+                <tr className="rt-table-row">
+                  <td className="px-5 py-3 font-mono font-semibold">raw_material.csv</td>
+                  <td className="px-4 py-3">{coverage.total_lots} lots</td>
+                  <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
+                    ISO 8601 UTC
+                  </td>
+                  <td className="px-4 py-3 text-ink-muted">—</td>
+                  <td className="px-5 py-3 text-right">
+                    {coverage.format_normalizations.raw_material_lot_ids}
+                  </td>
+                </tr>
+                <tr className="rt-table-row">
+                  <td className="px-5 py-3 font-mono font-semibold">furnace.csv</td>
+                  <td className="px-4 py-3">{coverage.total_heats} heats</td>
+                  <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
+                    DD/MM/YYYY HH:mm → UTC
+                  </td>
+                  <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
+                    1–2 lot_ids delimited by ;
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    {coverage.format_normalizations.furnace_lot_ids}
+                  </td>
+                </tr>
+                <tr className="rt-table-row">
+                  <td className="px-5 py-3 font-mono font-semibold">assembly_qc.csv</td>
+                  <td className="px-4 py-3">
+                    {coverage.total_units.toLocaleString()} units{' '}
+                    <span className="text-ink-muted">
+                      ({coverage.units_traced_to_lot.toLocaleString()} traced)
                     </span>
-                  )}
-                </td>
-              </tr>
-              <tr className="rt-table-row">
-                <td className="px-5 sm:px-6 py-3 font-semibold text-ink-primary dark:text-ink-dark-primary">
-                  assembly_qc.csv
-                </td>
-                <td className="px-4 py-3">
-                  {coverage.total_units.toLocaleString()} units{' '}
-                  <span className="text-ink-muted">
-                    ({coverage.units_traced_to_lot.toLocaleString()} traced)
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
-                  Unix epoch (s) → UTC
-                </td>
-                <td className="px-4 py-3 text-ochre dark:text-ochre-dark">
-                  {coverage.missing_heat_id_count} missing heat_id ({coverage.missing_heat_id_pct}%)
-                  {coverage.unmatched_heat_id_count > 0 && (
-                    <span className="ml-1.5">· {coverage.unmatched_heat_id_count} unmatched</span>
-                  )}
-                </td>
-                <td className="px-5 sm:px-6 py-3 text-right">
-                  {coverage.format_normalizations.assembly_heat_ids}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  </td>
+                  <td className="px-4 py-3 text-ink-secondary dark:text-ink-dark-secondary">
+                    Unix epoch (s) → UTC
+                  </td>
+                  <td className="px-4 py-3 text-ochre dark:text-ochre-dark">
+                    {coverage.missing_heat_id_count} missing heat_id ({coverage.missing_heat_id_pct}%)
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    {coverage.format_normalizations.assembly_heat_ids}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </CollapsibleMath>
     </div>
   );
 }

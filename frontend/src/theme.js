@@ -6,7 +6,7 @@ export function getChartTheme(isDark) {
   return {
     grid: isDark ? '#1E293B' : '#E2E8F0',
     axis: isDark ? '#334155' : '#CBD5E1',
-    tick: isDark ? '#94A3B8' : '#64748B',
+    tick: isDark ? '#CBD5E1' : '#475569',
     surface: isDark ? '#111827' : '#FFFFFF',
     border: isDark ? '#334155' : '#CBD5E1',
     ink: isDark ? '#F1F5F9' : '#0F172A',
@@ -18,26 +18,26 @@ export function getChartTheme(isDark) {
     tooltipStyle: {
       backgroundColor: isDark ? '#111827' : '#FFFFFF',
       border: `1px solid ${isDark ? '#334155' : '#CBD5E1'}`,
-      borderRadius: '4px',
+      borderRadius: '6px',
       boxShadow: isDark
         ? '0 8px 24px -6px rgba(0, 0, 0, 0.55)'
         : '0 8px 24px -6px rgba(15, 23, 42, 0.14)',
       color: isDark ? '#F1F5F9' : '#0F172A',
       fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
-      fontSize: '12px',
-      padding: '8px 10px',
+      fontSize: '14px',
+      padding: '10px 12px',
     },
     tooltipLabelStyle: {
-      fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-      fontSize: '11px',
+      fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+      fontSize: '13px',
       fontWeight: 600,
       marginBottom: '4px',
-      color: isDark ? '#94A3B8' : '#475569',
+      color: isDark ? '#CBD5E1' : '#334155',
     },
     legendStyle: {
-      fontSize: '11px',
+      fontSize: '13.5px',
       fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
-      paddingTop: '8px',
+      paddingTop: '10px',
     },
   };
 }
