@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04';
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #0E6B6B;
+    outline-offset: 1px;
+  }
+}
+
+/* Precision hairline utility borders */
+.pane {
+  @apply bg-white dark:bg-[#131619] border border-[#DFDFD9] dark:border-[#25292F] rounded-[4px];
+}
+
+.section-label {
+  @apply font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6B7078] dark:text-[#7E8590];
+}
+
+/* Minimal scrollbar for dense data tables */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 106, 115, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 106, 115, 0.55);
+}
+
+/* React Flow overrides for crisp technical aesthetic */
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid #DFDFD9;
+  border-radius: 3px !important;
+  overflow: hidden;
+}
+.dark .react-flow__controls {
+  border-color: #25292F;
+}
+.react-flow__controls button {
+  @apply bg-white dark:bg-[#131619] border-b border-[#DFDFD9] dark:border-[#25292F] text-[#3B4046] dark:text-[#C4C9D1];
+  width: 26px;
+  height: 26px;
+}
+.react-flow__controls button:hover {
+  @apply bg-[#F0F0EC] dark:bg-[#1D2126];
+}
+.react-flow__attribution {
+  display: none;
+}

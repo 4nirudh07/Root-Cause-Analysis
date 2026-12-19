@@ -1,0 +1,90 @@
+{
+  "simulated_data": true,
+  "scenario_id": "default-ind06",
+  "seed": 42,
+  "description": "Supplier B lot LOT-2026-0141 (high moisture) drives crack defects, confounded by ~80% routing of Supplier B through Furnace F3. Night shift is a non-causal decoy; high cooling_rate adds a weak real effect.",
+  "true_cause": {
+    "type": "lot",
+    "value": "LOT-2026-0141",
+    "supplier": "B",
+    "mechanism": "high_moisture",
+    "primary_defect_type": "crack",
+    "log_odds_effect": 1.55,
+    "moisture_log_odds_per_pct": 0.4
+  },
+  "confounder": {
+    "type": "furnace",
+    "value": "F3",
+    "routing_affinity": 0.8,
+    "true_log_odds_effect": 0.0
+  },
+  "decoy": {
+    "type": "shift",
+    "value": "night",
+    "true_log_odds_effect": 0.0
+  },
+  "weak_real_factor": {
+    "name": "cooling_rate",
+    "center": 14.0,
+    "log_odds_per_unit_above_center": 0.14
+  },
+  "formats": {
+    "raw_material.csv": {
+      "timestamp_field": "received_at",
+      "timestamp_format": "ISO 8601 UTC",
+      "rows": 20
+    },
+    "furnace.csv": {
+      "timestamp_fields": [
+        "start_time",
+        "end_time"
+      ],
+      "timestamp_format": "DD/MM/YYYY HH:mm",
+      "lot_ids_delimiter": ";",
+      "rows": 60,
+      "quirks_injected": 8
+    },
+    "assembly_qc.csv": {
+      "timestamp_field": "ts",
+      "timestamp_format": "unix_epoch_seconds",
+      "rows": 5000,
+      "missing_heat_id_count": 158,
+      "missing_heat_id_pct": 3.16,
+      "quirks_injected": 394
+    }
+  },
+  "summary": {
+    "n_lots": 20,
+    "n_heats": 60,
+    "n_units": 5000,
+    "total_defects": 410,
+    "overall_defect_rate": 0.082,
+    "primary_defect_count": 256
+  },
+  "config": {
+    "scenario_id": "default-ind06",
+    "seed": 42,
+    "description": "Supplier B lot LOT-2026-0141 (high moisture) drives crack defects, confounded by ~80% routing of Supplier B through Furnace F3. Night shift is a non-causal decoy; high cooling_rate adds a weak real effect.",
+    "n_lots": 20,
+    "n_heats": 60,
+    "n_units": 5000,
+    "missing_heat_rate": 0.03,
+    "baseline_defect_rate": 0.032,
+    "true_cause_type": "lot",
+    "true_cause_value": "LOT-2026-0141",
+    "true_cause_supplier": "B",
+    "true_cause_log_odds": 1.55,
+    "moisture_effect_log_odds": 0.4,
+    "defect_type_primary": "crack",
+    "confounder_type": "furnace",
+    "confounder_value": "F3",
+    "confounder_strength": 0.8,
+    "decoy_type": "shift",
+    "decoy_value": "night",
+    "decoy_bump_rate": 0.0,
+    "weak_factor_name": "cooling_rate",
+    "weak_factor_center": 14.0,
+    "weak_factor_log_odds": 0.14,
+    "inject_format_quirks": true
+  }
+}
