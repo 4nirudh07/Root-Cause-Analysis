@@ -7,8 +7,8 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend backend
 
-# Generate default scenario dataset at build time if missing
-RUN python -m backend.data_gen.cli --seed 42 --out backend/data
+# Generate default scenario dataset and precompute bootstrap CIs at build time
+RUN python -m backend.data_gen.cli --seed 42 --out backend/data && python -m backend.app.precompute
 
 EXPOSE 8000
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

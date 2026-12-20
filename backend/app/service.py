@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
+
+import pandas as pd
 
 from backend.analysis import (
     AnalysisResult,
@@ -13,7 +16,6 @@ from backend.analysis import (
     load_and_join_memory,
     run_benchmark,
 )
-import pandas as pd
 from backend.data_gen import (
     ScenarioConfig,
     default_scenario_config,
@@ -24,6 +26,7 @@ from backend.data_gen import (
 
 DEFAULT_DATA_DIR = Path("backend/data")
 BENCHMARK_CACHE_PATH = DEFAULT_DATA_DIR / "benchmark_cache.json"
+DEFAULT_CI_CACHE_PATH = DEFAULT_DATA_DIR / "default_ci_cache.json"
 
 
 class ScenarioStore:
@@ -41,10 +44,22 @@ class ScenarioStore:
 
         # Load default scenario from backend/data if present, else generate it
         raw_csv = DEFAULT_DATA_DIR / "raw_material.csv"
+        precomputed_cis = None
+        if DEFAULT_CI_CACHE_PATH.exists():
+            try:
+                precomputed_cis = json.loads(DEFAULT_CI_CACHE_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                precomputed_cis = None
+
         if raw_csv.exists():
             bundle = load_and_join_directory(DEFAULT_DATA_DIR)
             seed = (bundle.ground_truth or {}).get("seed", 42)
-            self._result = analyze_bundle(bundle, n_bootstrap=80, seed=seed)
+            self._result = analyze_bundle(
+                bundle,
+                n_bootstrap=80,
+                seed=seed,
+                precomputed_cis=precomputed_cis,
+            )
             self._active_config = (
                 (bundle.ground_truth or {}).get("config")
                 or default_scenario_config(seed).to_dict()
@@ -54,7 +69,12 @@ class ScenarioStore:
             ds = generate_dataset(cfg)
             write_dataset(ds, DEFAULT_DATA_DIR)
             bundle = load_and_join_memory(ds)
-            self._result = analyze_bundle(bundle, n_bootstrap=80, seed=cfg.seed)
+            self._result = analyze_bundle(
+                bundle,
+                n_bootstrap=80,
+                seed=cfg.seed,
+                precomputed_cis=precomputed_cis,
+            )
             self._active_config = cfg.to_dict()
 
         self._default_cache = self._result

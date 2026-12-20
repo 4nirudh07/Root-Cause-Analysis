@@ -177,6 +177,7 @@ def analyze_bundle(
     n_bootstrap: int = 80,
     seed: int = 42,
     c_reg: float = 2.0,
+    precomputed_cis: dict[str, list[float]] | None = None,
 ) -> AnalysisResult:
     """Run the full RootTrace analysis pipeline on a normalized DataBundle."""
     naive = compute_naive_ranking(bundle)
@@ -186,6 +187,7 @@ def analyze_bundle(
         n_bootstrap=n_bootstrap,
         seed=seed,
         c_reg=c_reg,
+        precomputed_cis=precomputed_cis,
     )
     fitted = corrected["_fitted"]
     overview = _build_overview(bundle, naive, corrected)

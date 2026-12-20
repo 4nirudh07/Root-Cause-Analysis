@@ -436,30 +436,45 @@ def compute_corrected_ranking(
     c_reg: float = 2.0,
     min_samples: int = 30,
     min_defects: int = 5,
+    precomputed_cis: dict[str, list[float]] | None = None,
 ) -> dict[str, Any]:
-    """Run L2 logistic regression, bootstrap CIs, support check, and explanations."""
+    """Run L2 logistic regression, bootstrap CIs, support check, and explanations.
+
+    If `precomputed_cis` maps each feature name to `[ci_low, ci_high]` (produced
+    by an earlier bootstrap run on the exact same dataset/seed), the bootstrap
+    loop is skipped so cold starts finish in < 2 seconds while keeping the
+    exact same fitted model and intervals.
+    """
     fitted = fit_joint_model(bundle, c_reg=c_reg)
     X, y = fitted.X, fitted.y
     n_rows, n_feats = X.shape
 
     point_coefs = _center_categorical_coefs(fitted.model.coef_[0], fitted.feature_meta)
 
-    # Non-parametric bootstrap for confidence intervals (stratified by outcome)
-    rng = np.random.default_rng(seed)
-    boot_coefs = np.zeros((n_bootstrap, n_feats), dtype=np.float64)
-    pos_idx = np.where(y == 1)[0]
-    neg_idx = np.where(y == 0)[0]
+    use_cache = (
+        precomputed_cis is not None
+        and all(name in precomputed_cis for name in fitted.feature_names)
+    )
+    if use_cache:
+        ci_lows = np.array([precomputed_cis[n][0] for n in fitted.feature_names], dtype=np.float64)
+        ci_highs = np.array([precomputed_cis[n][1] for n in fitted.feature_names], dtype=np.float64)
+    else:
+        # Non-parametric bootstrap for confidence intervals (stratified by outcome)
+        rng = np.random.default_rng(seed)
+        boot_coefs = np.zeros((n_bootstrap, n_feats), dtype=np.float64)
+        pos_idx = np.where(y == 1)[0]
+        neg_idx = np.where(y == 0)[0]
 
-    for b in range(n_bootstrap):
-        idx_pos = rng.choice(pos_idx, size=len(pos_idx), replace=True)
-        idx_neg = rng.choice(neg_idx, size=len(neg_idx), replace=True)
-        idx = np.concatenate([idx_pos, idx_neg])
-        m = _make_logreg(c_reg=c_reg, max_iter=500)
-        m.fit(X[idx], y[idx])
-        boot_coefs[b] = _center_categorical_coefs(m.coef_[0], fitted.feature_meta)
+        for b in range(n_bootstrap):
+            idx_pos = rng.choice(pos_idx, size=len(pos_idx), replace=True)
+            idx_neg = rng.choice(neg_idx, size=len(neg_idx), replace=True)
+            idx = np.concatenate([idx_pos, idx_neg])
+            m = _make_logreg(c_reg=c_reg, max_iter=500)
+            m.fit(X[idx], y[idx])
+            boot_coefs[b] = _center_categorical_coefs(m.coef_[0], fitted.feature_meta)
 
-    ci_lows = np.percentile(boot_coefs, 2.5, axis=0)
-    ci_highs = np.percentile(boot_coefs, 97.5, axis=0)
+        ci_lows = np.percentile(boot_coefs, 2.5, axis=0)
+        ci_highs = np.percentile(boot_coefs, 97.5, axis=0)
 
     naive_lookup = {r["factor"]: r for r in naive_result.get("ranked_factors", [])}
 
